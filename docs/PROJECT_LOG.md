@@ -1036,6 +1036,15 @@ moved into `forever-data-next.md`.
 
 ## Change log
 
+- **2026-11-29** The plan's "Expected" chip shows its working (the user: "why is expected 33g when refined deeprock
+  salt sells for 47?", then "Yes, show it"). Expected = the step's profit if the numbers hold x "How sure": Refined
+  Deeprock Salt sells for 49g 95s, minus the 5% cut and the 2s 88c salt = 47g 42s, x 70% (flag `crowded`: 332 listed
+  on your realm, 6.6 days of the region's sales) = 33g 19s. The chip now reads "33g 19s = 47g 42s x 70% sure" wherever
+  "How sure" is under 100%, and its hover says it ranks the steps and is not a lower sale price. Told the user too:
+  for a craft made once every 3 days, crowding matters less (one sale is needed, about 50 sell a day in the region);
+  the real risk is the price sliding (14-day realm average 54g 99s, lowest listing 49g 95s). The doubt factor itself
+  is unchanged. `tools/screenshots.py check`: no problems.
+
 - **2026-11-28** TargetKit 1.5.8 (the user: "macro does not add skull, change didnt work", with RXPGuides' macro
   "/tm !7"). The 1.5.7 log: the game forbade TargetKit's SetRaidTarget on every press (Verified facts), while
   TargetKit logged success. Now TK Find's macro ends with `/tm !8` after its targeting lines (room kept for it in

@@ -583,9 +583,12 @@ function planItems(a) {
 }
 function planCard(a, goal) {
   const chip = (label, val, tip) => `<span class="chip" title="${esc(tip)}"><small>${label}</small>${val}</span>`;
-  const expected = Math.round(a.gain * a.confidence);
+  const expected = Math.round(a.gain * a.confidence), sure = Math.round(a.confidence * 100);
+  // the working, where "How sure" lowers it (the user, 2026-11-29: "why is expected 33g when refined deeprock salt sells
+  // for 47?"): 47g 42s profit x 70% sure = 33g 19s
+  const working = sure < 100 ? ` <small>= ${moneyText(a.gain)} × ${sure}% sure</small>` : '';
   const chips = goal ? chip('Per day, once unlocked', money(a.gain), 'What this recipe would earn a day once you have the skill and the gold for it') : [
-    chip('Expected', money(expected), `What this should earn: ${moneyText(a.gain)} if the numbers hold, times how sure we are (${Math.round(a.confidence * 100)}%).`),
+    chip('Expected', money(expected) + working, `What this should earn: ${moneyText(a.gain)} profit if the numbers hold (after the AH cut and what you pay), times how sure we are (${sure}%, the "How sure" chip: lower when prices look doubtful, the item sells slowly or many are listed; click the step for its notes). It ranks the steps against each other; it is not a lower sale price.`),
     chip('Time', minsText(a.minutes), 'Estimated minutes of play, including posting and reposting auctions, buying, crafting and walking to a vendor.'),
     a.type === 'farm' ? chip('Gold an hour', money(a.gain), 'This step is an hour of farming: what that hour earns at the paces in Settings.') : '',
     a.gold_needed ? chip('Gold needed', money(a.gold_needed), 'Gold you spend up front (ingredients or the item to resell); you get it back when it sells.') : '',
