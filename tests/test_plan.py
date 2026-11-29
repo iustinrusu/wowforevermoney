@@ -101,6 +101,18 @@ class FinishTests(unittest.TestCase):
         a = plan._action('snipe', 'Snipe', '', gain=80000, minutes=2, confidence=0.45, key='s')
         self.assertEqual(plan.finish([a], TV)[0]['value'], int(80000 * 0.45) - int(2 / 60 * TV))
 
+    def test_how_sure_orders_the_steps_but_never_lowers_the_gold_shown(self):
+        # the user, 2026-11-29: "expected profit should be the value of the min buyout, right? why this x % confidence
+        # compute?" A 47g 42s salt at 70% sure showed "Expected 33g 19s"; now each step and the total are plain gains
+        flip = dict(vendors=[], ah_sell=1500, sold_per_day=50, effort={'minutes': 2, 'cost': 100})
+        sure = opp('vendor_flip', 'vflip:1', 'Buy Jungle Wine from vendor, sell on AH', 1000, cost=300, units=10, **flip)
+        doubt = opp('vendor_flip', 'vflip:2', 'Buy Moonberry Juice from vendor, sell on AH', 1200, cost=300, units=10,
+                    confidence=0.5, **flip)
+        p = plan.build([sure, doubt], {'now': ['vflip:1', 'vflip:2']}, {}, TV, SHARE, CUT, 10 ** 7)
+        self.assertEqual([a['key'] for a in p['actions']], ['vflip:1', 'vflip:2'])   # the doubtful one comes later
+        self.assertEqual([a['gain'] for a in p['actions']], [10000, 12000])          # but keeps its plain gain
+        self.assertEqual(p['total_gain'], 22000)                                     # not 10,000 + 6,000
+
 
 class BuildTests(unittest.TestCase):
     def test_classic_yield_rows_never_appear(self):

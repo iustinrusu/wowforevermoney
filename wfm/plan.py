@@ -14,7 +14,8 @@ A pro doesn't scroll one long list sorted by profit a day. They run a checklist,
 Every action gets a value for today: expected gain (gain x how sure we are) minus the minutes it takes x what your
 time is worth. Actions not worth their time are dropped, each type is capped so the list stays varied, the best
 8 by value make the list, and they are shown in order of gold per hour of your time, so quick wins come first and
-the long farming session last.
+the long farming session last. How sure we are only orders the steps: each step and the total show the plain gain
+(the profit at today's prices), as the tables do (engine.DOUBT: weights rank, they never change a number shown).
 
 Pure functions on plain data (holding dicts, Opportunity rows): unit-tested in tests/test_plan.py.
 """
@@ -405,7 +406,9 @@ def build(opps: list, top: dict, holdings: dict, time_value: int, share: float, 
     needed = sum(a['gold_needed'] for a in kept)
     return {
         'actions': kept, 'goal': goal(by, top), 'time_value': time_value,
-        'total_gain': sum(int(a['gain'] * a['confidence']) for a in kept),
+        # the plain gains, as each card shows them: "how sure" only orders the steps (the user, 2026-11-29: "expected
+        # profit should be the value of the min buyout, right? why this x % confidence compute?")
+        'total_gain': sum(a['gain'] for a in kept),
         'total_minutes': round(sum(a['minutes'] for a in kept), 1),
         'gold_needed': needed, 'gold_now': gold_now, 'short_of_gold': needed > gold_now,
         'holdings_found': bool(holdings.get('found')), 'ended_auctions': holdings.get('ended_auctions') or 0,

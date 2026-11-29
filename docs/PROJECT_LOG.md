@@ -24,6 +24,15 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-11-29 The plan shows plain gains; "how sure" only orders the steps (the user: "expected profit should be the
+  value of the min buyout, right? why this x % confidence compute? doesnt really make sense", then "Yes, change it").**
+  "How sure" is a product of doubt weights from a row's notes (crowded x0.7, sells for less x0.6...), not a chance of
+  selling, so profit x it is no outcome that can happen; and engine.DOUBT's own rule says those weights rank, they never
+  change a number shown, which every table kept and the plan card ("Expected") and the plan's total broke. Now each card
+  shows "Profit" (crafts, flips, cooldowns, big flips), "You get" (cash-in) or "Gold an hour" (farming) at today's
+  prices, the total is the plain sum, and the ranking is unchanged (value = gain x how sure - your time; order by that
+  per hour). A big flip's gain stays the lower of the lowest listing and the usual sale price (it sells every few days).
+
 - **2026-11-28 Mob farming is ranked by steady drops, with a 100g an hour target (the user: "I need more mob farming
   entries, check what sells best on ah and which farm is the best, I want consistent farms, not extremely low drops,
   Essence of Water is a good example of a good farm", then "we should target 100g per hour if possible, essence of
@@ -1035,6 +1044,13 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-11-29** (second part) Plan cards and the plan's total show plain gains (Decisions): `plan.build`'s
+  `total_gain` is the sum of the steps' gains; the card's chip is "Profit" / "You get" / "Gold an hour" (farming had it
+  twice); "How sure" and "How this plan is made" say it only orders the steps; README. Replaces the first part's
+  "= 47g 42s x 70% sure" working. On the real data the total went from about 146g to 172g 10s for the same 7 steps in the
+  same order. Test: test_plan (how sure orders the steps but never lowers the gold shown); 488 pass;
+  `tools/screenshots.py check`: no problems.
 
 - **2026-11-29** The plan's "Expected" chip shows its working (the user: "why is expected 33g when refined deeprock
   salt sells for 47?", then "Yes, show it"). Expected = the step's profit if the numbers hold x "How sure": Refined

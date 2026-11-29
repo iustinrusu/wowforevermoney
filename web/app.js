@@ -562,7 +562,7 @@ const POOL_HINT = '"Gold / hour with pools" adds the trunks, Stranglekelp and Ru
 // ---------- plan for today ----------
 const PLAN_ICON = {cash_ah: '💰', cash_open: '📦', cash_vendor: '🪙', cooldown: '⏳', routine: '🔁', snipe: '🎯', farm: '🌿', big_flip: '💎', goal: '🎓'};
 const minsText = (m) => m >= 60 ? `${num(m / 60, 1)} hour${m === 60 ? '' : 's'}` : `${num(m, m < 10 ? 1 : 0)} min`;
-const PLAN_HOW = `<b>How this plan is made.</b> It works like a seasoned gold-maker's checklist. First, <b>cash in what you already have</b>: things in your bags, bank and mailbox that sell on the auction house (only as many as the market buys in about two days at your share), containers worth more opened, and junk a vendor pays for. Then <b>cooldown crafts</b> of a profession you have, your best <b>daily routines</b> (crafts and vendor flips that sell about once a day or more), a <b>snipe</b> if one was listed far below its usual price at the last scan, one <b>farming hour</b> backed by Forever data (never Classic loot tables), and one <b>occasional big flip</b>.<br><br>Each step gets a value for today: what it should earn, times how sure we are (snipes count half, because the listing may be gone), minus the minutes it takes times what your time is worth. Steps that are not worth their time are left out, each kind is limited (at most three routines and one farming hour) so the plan stays varied, and the best eight make the list. They are shown in order of <b>gold per hour of your time</b>: quick wins first, the long farming hour last. The long-term goal at the end is not ranked against the rest. Things you probably use yourself (potions, food, poisons, Flash Powder, your Skinning Knife) are never counted as things to sell.`;
+const PLAN_HOW = `<b>How this plan is made.</b> It works like a seasoned gold-maker's checklist. First, <b>cash in what you already have</b>: things in your bags, bank and mailbox that sell on the auction house (only as many as the market buys in about two days at your share), containers worth more opened, and junk a vendor pays for. Then <b>cooldown crafts</b> of a profession you have, your best <b>daily routines</b> (crafts and vendor flips that sell about once a day or more), a <b>snipe</b> if one was listed far below its usual price at the last scan, one <b>farming hour</b> backed by Forever data (never Classic loot tables), and one <b>occasional big flip</b>.<br><br>Each step gets a value for today: what it should earn, times how sure we are (snipes count half, because the listing may be gone), minus the minutes it takes times what your time is worth. That value only decides which steps make the list and in what order: the gold shown on each step, and the total at the top, is its plain profit at today's prices, never lowered by how sure we are. Steps that are not worth their time are left out, each kind is limited (at most three routines and one farming hour) so the plan stays varied, and the best eight make the list. They are shown in order of <b>gold per hour of your time</b>: quick wins first, the long farming hour last. The long-term goal at the end is not ranked against the rest. Things you probably use yourself (potions, food, poisons, Flash Powder, your Skinning Knife) are never counted as things to sell.`;
 function planItems(a) {
   const rows = a.items || [];
   if (!rows.length) return '';
@@ -583,17 +583,17 @@ function planItems(a) {
 }
 function planCard(a, goal) {
   const chip = (label, val, tip) => `<span class="chip" title="${esc(tip)}"><small>${label}</small>${val}</span>`;
-  const expected = Math.round(a.gain * a.confidence), sure = Math.round(a.confidence * 100);
-  // the working, where "How sure" lowers it (the user, 2026-11-29: "why is expected 33g when refined deeprock salt sells
-  // for 47?"): 47g 42s profit x 70% sure = 33g 19s
-  const working = sure < 100 ? ` <small>= ${moneyText(a.gain)} × ${sure}% sure</small>` : '';
+  // the plain gain, as the tables show it: "How sure" only orders the steps, it never lowers a number shown (the user,
+  // 2026-11-29: "expected profit should be the value of the min buyout, right? why this x % confidence compute?")
+  const earns = a.type === 'farm' ? chip('Gold an hour', money(a.gain), 'This step is an hour of farming: what that hour earns at the paces in Settings.')
+    : a.type.startsWith('cash_') ? chip('You get', money(a.gain), 'The gold this brings in from what you already have, at today\'s prices (after the AH cut for what you list).')
+    : chip('Profit', money(a.gain), `What this step makes at today's prices: what it sells for after the AH cut, minus what you pay${a.type === 'big_flip' ? ', counted at the lower of the lowest listing and its usual sale price, since it sells only every few days' : ''}. "How sure" says how far to trust it; it doesn't lower this number.`);
   const chips = goal ? chip('Per day, once unlocked', money(a.gain), 'What this recipe would earn a day once you have the skill and the gold for it') : [
-    chip('Expected', money(expected) + working, `What this should earn: ${moneyText(a.gain)} profit if the numbers hold (after the AH cut and what you pay), times how sure we are (${sure}%, the "How sure" chip: lower when prices look doubtful, the item sells slowly or many are listed; click the step for its notes). It ranks the steps against each other; it is not a lower sale price.`),
+    earns,
     chip('Time', minsText(a.minutes), 'Estimated minutes of play, including posting and reposting auctions, buying, crafting and walking to a vendor.'),
-    a.type === 'farm' ? chip('Gold an hour', money(a.gain), 'This step is an hour of farming: what that hour earns at the paces in Settings.') : '',
     a.gold_needed ? chip('Gold needed', money(a.gold_needed), 'Gold you spend up front (ingredients or the item to resell); you get it back when it sells.') : '',
     a.roi !== null && a.roi !== undefined ? chip('ROI', roiHtml(a.roi), `Return on investment: what this step earns if the numbers hold (${moneyText(a.gain)}) on the gold it needs up front (${moneyText(a.gold_needed)}): ${roiMeans(a.roi)}. Not in it: AH deposits and listings that don't sell.`) : '',
-    chip('How sure', `${Math.round(a.confidence * 100)}%`, 'How much we trust these numbers: data quality, how well it sells, and for snipes the chance the listing is gone.'),
+    chip('How sure', `${Math.round(a.confidence * 100)}%`, 'How much we trust these numbers, from the notes on its row: doubtful prices, slow sales, many listed (crowded). It only decides the order of the steps; the gold shown is not lowered by it. Click the step for its notes.'),
   ].join('');
   const badge = goal ? '<span class="plan-goal-badge">🎓</span>' : (a.rank <= 3 ? `<span class="medal m${a.rank}" title="#${a.rank}">${a.rank}</span>` : `<span class="rank">${a.rank}</span>`);
   return `<div class="plan-card${goal ? ' goal' : ''}${a.rank && a.rank <= 3 ? ' top' + a.rank : ''}" data-key="${esc(a.key || '')}" data-item="${a.item_id || ''}" data-type="${esc(a.type)}">
@@ -606,7 +606,7 @@ function planPanel(p) {
   if (!p) return '';
   const acts = p.actions || [];
   const tv = STATE.time_value_source;
-  const sum = acts.length ? `About <b data-count="plan-total" data-c="${Math.round(p.total_gain || 0)}">${money(p.total_gain)}</b> expected for about <b>${minsText(p.total_minutes)}</b> of play, in ${acts.length} steps.` : 'Nothing is worth your time right now: check back after the next price update.';
+  const sum = acts.length ? `About <b data-count="plan-total" data-c="${Math.round(p.total_gain || 0)}">${money(p.total_gain)}</b> at today's prices for about <b>${minsText(p.total_minutes)}</b> of play, in ${acts.length} steps.` : 'Nothing is worth your time right now: check back after the next price update.';
   const gold = p.gold_needed ? ` The steps need ${money(p.gold_needed)} up front${p.short_of_gold ? `, more than the ${money(p.gold_now)} you have: do them in order and reinvest as things sell` : ` (you have ${money(p.gold_now)})`}.` : '';
   const timeNote = ` Your time is counted at ${money(p.time_value)} an hour${tv ? ` (${esc(tv)})` : ''}.`;
   const bags = p.holdings_found ? '' : '<div class="hint">⚠ Your bags are not read (needs the Syndicator addon), so the "cash in what you have" steps are missing.</div>';
