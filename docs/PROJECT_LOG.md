@@ -1045,6 +1045,15 @@ moved into `forever-data-next.md`.
 
 ## Change log
 
+- **2026-11-29** TargetKit 1.5.9 (the user: "target macro does not skip dead mobs"). The log: TK Find's by-name lines
+  (none of the list in sight, or the fixed combat macro) on every press; the game's /target by name takes the closest
+  unit of that name, the fresh corpse. TargetKit can't see corpses (no nameplate), so the fix is a macro line after the
+  name lines: `/targetenemy [dead,nohelp]` (a dead, not friendly target: Tab to the nearest living enemy), before
+  `/tm !8`, room kept in the 255 characters. Assumes a macro's [dead] sees the target a line before it set, as the
+  user's RXPGuides macro relies on ("/targetexact ... /targetlasttarget [dead]"); after /cleartarget it doesn't (1.4.2's
+  log), so the harness now models both. afterPress WARNs when a press still ends on a dead, not friendly target.
+  Tests: 74 (new: a corpse the name landed on, by the chosen and the by-name path; a dead friendly player kept).
+
 - **2026-11-29** (second part) Plan cards and the plan's total show plain gains (Decisions): `plan.build`'s
   `total_gain` is the sum of the steps' gains; the card's chip is "Profit" / "You get" / "Gold an hour" (farming had it
   twice); "How sure" and "How this plan is made" say it only orders the steps; README. Replaces the first part's

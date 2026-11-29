@@ -120,6 +120,12 @@ Revised:
   Number 5 is what catches a rogue as he fades in: in the user's Arathi Basin log TargetKit saw nobody (no nameplate
   yet) and the game's pick took him. What no addon can do: put a rogue TargetKit can't see yet ahead of another player
   it does see in Sap range; then your mouse over the rogue is the way.
+- **TK Find skips corpses (1.5.9, the user: "target macro does not skip dead mobs"):** by name the game takes the
+  closest unit of that name, and right after a kill that's the corpse (TargetKit can't see corpses: no nameplate).
+  So TK Find's macro has `/targetenemy [dead,nohelp]` after its name lines: if your target is now dead and not
+  friendly, the game's Tab to the nearest living enemy instead (usually the next one of the pack, but Tab doesn't
+  check names). Dead friendly players and NPCs on your list stay targeted. The log warns if a press still ends on a
+  corpse.
 - **TK Find's skull (the user: "make it so target macro adds skull marker too"):** TK Find's macro ends with
   `/tm !8`, after its targeting lines: the skull raid marker on whatever it targeted. The `!` sets it and never
   toggles it off, so pressing again keeps it (the user's RXPGuides targeting macro uses `/tm !7` the same way).

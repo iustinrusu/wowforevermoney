@@ -38,7 +38,7 @@
 -- these bands: Pick Pocket's range (5 yd), Sap's range, 10 yd (duel), 11 yd (trade), 28 yd (follow), further. Within a
 -- band, the unit whose nameplate is lower on the screen (usually nearer the camera) comes first.
 
-local VERSION = "1.5.8"
+local VERSION = "1.5.9"
 local PICK_POCKET, SAP = 921, 6770
 local MELEE = 1752                                        -- Sinister Strike: melee range, and it takes players
 local SAP_IDS = { [6770] = true, [2070] = true, [11297] = true }        -- Sap, every rank
@@ -818,10 +818,22 @@ end
 -- RXPGuides targeting macro does ("/tm !7"): "/tm !8" puts the skull (8) on your target, and the "!" means it's only
 -- set, never toggled off by a second press. /tkit skull turns it off and on.
 local SKULL_LINE = "/tm !8"
+-- 1.5.9 (the user: "target macro does not skip dead mobs"): by name the game takes the closest unit of that name, and
+-- after a kill that's the corpse (the log: TK Find's by-name lines on every press; TargetKit can't see corpses, they
+-- have no nameplate). So TK Find's macro also says: if what you now target is dead and not friendly, the game's Tab
+-- to the nearest living enemy instead. Friendly dead (players, NPCs) stay: they count, the user's first request. The
+-- user's RXPGuides targeting macro handles corpses the same way ("/targetlasttarget [dead]").
+local SKIP_DEAD = "/targetenemy [dead,nohelp]"
 local function skullFor(b) return b.name == "TKFind" and db and db.skull ~= false end
-local function withSkull(b, text)
-  if not skullFor(b) or not text or text == "" then return text end
-  return text .. "\n" .. SKULL_LINE
+local function tailRoom(b)                               -- room TK Find's last lines take
+  if b.name ~= "TKFind" then return 0 end
+  return #SKIP_DEAD + 1 + (skullFor(b) and (#SKULL_LINE + 1) or 0)
+end
+local function withSkull(b, text)                        -- TK Find's last lines: skip a corpse, then the skull
+  if b.name ~= "TKFind" or not text or text == "" then return text end
+  text = text .. "\n" .. SKIP_DEAD
+  if skullFor(b) then text = text .. "\n" .. SKULL_LINE end
+  return text
 end
 
 local function prepare(force)                            -- look once, write all three (out of combat)
@@ -834,7 +846,7 @@ local function prepare(force)                            -- look once, write all
     units = {}
   end
   for _, b in ipairs(BUTTONS) do
-    local n = room(b) - (skullFor(b) and (#SKULL_LINE + 1) or 0)
+    local n = room(b) - tailRoom(b)
     local text, why, expect, saw, extra
     local ok = try(b.macro .. " choosing", function() text, why, expect, saw, extra = b.build(units, n) end)
     if not ok then text, why, expect, saw, extra = nil, "an error (logged), so the fixed macro", nil, {}, nil end
@@ -878,7 +890,7 @@ end
 local function resetMacros()                             -- the fixed macros, just before combat locks them
   if not db or InCombatLockdown() then return end
   for _, b in ipairs(BUTTONS) do
-    local body, kept = compose(b, withSkull(b, b.fixed(room(b) - (skullFor(b) and (#SKULL_LINE + 1) or 0))))
+    local body, kept = compose(b, withSkull(b, b.fixed(room(b) - tailRoom(b))))
     b.state = { text = kept, why = "the fixed macro (in combat, or just before)", saw = {} }
     b.body = body
     write(b, true)
@@ -887,6 +899,10 @@ end
 
 local function afterPress(p)                             -- 0.3 s after a press: what the game ran, where the target went
   local b, st = p.b, p.st
+  if b.name == "TKFind" and yes(UnitIsDeadOrGhost, "target") and yes(UnitCanAssist, "player", "target") == false then
+    log("WARN", "TK Find: your target is dead and not friendly (" .. (nameOf("target") or "a hidden name") .. "):"
+      .. " the macro's skip-a-corpse line didn't take")
+  end
   local after = nameOf("target") or "none"
   log("result", b.macro .. ": the game ran " .. (#p.ran > 0 and table.concat(p.ran, ", ") or "nothing we watch")
     .. "; target " .. p.before .. " -> " .. after)

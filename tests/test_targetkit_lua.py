@@ -66,12 +66,13 @@ class TargetKitTests(unittest.TestCase):
         self.g.NOW += 0.31
         self.g.RUN_TIMERS()
         return '\n'.join(l for l in text.split('\n') if not l.startswith(('#showtooltip', '/click TK'))
-                         and l != PICK_MOUSE and l != '/tm !8')
+                         and l not in (PICK_MOUSE, '/tm !8', '/targetenemy [dead,nohelp]'))
 
     def holds(self, conds):
         """A macro line's [conditions], the ones TargetKit writes: [a,b][c] is (a and b) or c; @unit, exists, dead,
-        player, harm, each with no- for not. As on Forever (TargetKit 1.4.2's log), they see the target you had before
-        the press, not one a line before them set or cleared."""
+        player, harm, help, each with no- for not. As on Forever: they don't see a /cleartarget a line before them
+        made (TargetKit 1.4.2's log), but they do see a target a line before them set (the user's RXPGuides macro,
+        "/targetexact ... /targetlasttarget [dead]", 1.5.9)."""
         if not conds:
             return True
         for group in re.findall(r'\[([^\]]*)\]', conds):
@@ -83,7 +84,7 @@ class TargetKitTests(unittest.TestCase):
                 neg = c.startswith('no')
                 u = self.before if unit == 'target' else self.g.UNITS[unit]
                 value = {'exists': u is not None, 'dead': bool(u and u.dead), 'player': bool(u and u.player),
-                         'harm': bool(u and u.enemy)}[c[2:] if neg else c]
+                         'harm': bool(u and u.enemy), 'help': bool(u and not u.enemy)}[c[2:] if neg else c]
                 ok = ok and (value != neg)
             if ok:
                 return True
@@ -122,6 +123,8 @@ class TargetKitTests(unittest.TestCase):
                 g.TargetNearestEnemy()
             elif cmd == '/targetfriend':
                 g.TargetNearestFriend()
+            if cmd in ('/target', '/targetexact', '/targetenemyplayer', '/targetenemy', '/targetfriend'):
+                self.before = g.UNITS.target                       # a target a line set: the next lines see it
             elif cmd == '/cast':
                 g.CastSpellByName(rest)
 
@@ -232,7 +235,7 @@ class TargetKitTests(unittest.TestCase):
         self.slash('add Defias')
         self.unit('nameplate1', 'Defias Thug', reach=3, enemy=False, reaction=5)
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/targetexact Defias Thug\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/targetexact Defias Thug\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
         edits = self.g.EDITS
         self.unit('nameplate2', 'Defias Miner', reach=2, enemy=False, reaction=5)    # nearer
         self.tick(wait=0.2)
@@ -464,7 +467,7 @@ class TargetKitTests(unittest.TestCase):
         self.slash('add Zhevra Runner')
         runner = self.unit('nameplate1', 'Zhevra Runner', reach=4, reaction=4)
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/targetexact Zhevra Runner\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/targetexact Zhevra Runner\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
         self.press('TKFind')
         self.assertEqual(runner.icon, 8)
         self.press('TKFind')                                                # again: "!" sets, never toggles off
@@ -474,9 +477,31 @@ class TargetKitTests(unittest.TestCase):
     def test_the_skull_line_also_follows_finding_by_name_and_the_fixed_macro(self):
         self.slash('add Irondeep Trogg')
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/cleartarget\n/target Irondeep Trogg\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/cleartarget\n/target Irondeep Trogg\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
         self.fire('PLAYER_REGEN_DISABLED')                                  # the fixed macro, for combat
         self.assertTrue(self.body('TKFind').endswith('/tm !8\n/click TKFindMark'))
+
+    # --- 1.5.9, the user: "target macro does not skip dead mobs" (the game takes the closest of a name: the corpse) ---
+    def test_find_skips_a_corpse_the_name_landed_on(self):
+        self.slash('add Plague Monstrosity')
+        corpse = self.unit('world1', 'Plague Monstrosity', plate=False, reach=1, dead=True)    # just killed: no plate
+        alive = self.unit('nameplate1', 'Plague Monstrosity', reach=4)
+        self.g.TAB = self.lua.table_from([alive])                           # the game's Tab: living enemies
+        self.press('TKFind')                                                # by name the corpse is the closest
+        self.assertEqual(self.g.UNITS.target.guid, alive.guid)
+        self.assertFalse(self.in_log("the macro's skip-a-corpse line didn't take"))
+        del self.g.UNITS.nameplate1                                         # none in sight: the by-name lines
+        self.g.PLATES = self.lua.table()
+        self.g.UNITS.target = corpse
+        self.g.NOW += 9
+        self.press('TKFind')
+        self.assertEqual(self.g.UNITS.target.guid, alive.guid)
+
+    def test_a_dead_friendly_player_on_the_list_is_kept(self):
+        self.slash('add Brakka')
+        friend = self.unit('party1', 'Brakka', plate=False, player=True, enemy=False, reaction=5, dead=True, reach=3)
+        self.press('TKFind')
+        self.assertEqual(self.g.UNITS.target.guid, friend.guid)
 
     def test_no_skull_line_with_an_empty_list_or_when_turned_off(self):
         self.tick()
@@ -687,7 +712,7 @@ class TargetKitTests(unittest.TestCase):
         return any(text in line for line in self.logged())
 
     def test_login_logs_the_settings_that_matter_and_the_macros(self):
-        self.assertTrue(self.in_log('addon: TargetKit 1.5.8 loaded; act on key down 1, enemy nameplates 1, friendly'
+        self.assertTrue(self.in_log('addon: TargetKit 1.5.9 loaded; act on key down 1, enemy nameplates 1, friendly'
                                     ' nameplates 0, soft enemy target 1, nameplate range 41; find list: 0 names'))
         self.assertTrue(self.in_log('macros: TK Sap: made, #showtooltip Sap / /cast [@mouseover,harm,nodead] Sap / '))
         self.assertTrue(self.in_log(' / /cast Sap / /click TKSapMark'))
@@ -788,7 +813,7 @@ class TargetKitTests(unittest.TestCase):
         self.slash('add Brakka')
         friend = self.unit('softfriend', 'Brakka', plate=False, player=True, enemy=False, reaction=5, reach=4)
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/targetexact Brakka\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/targetexact Brakka\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
         del self.g.UNITS.softfriend                                          # the soft target moved on
         self.g.UNITS.world1 = friend                                         # still there, out of the addon's sight
         self.run_macro(self.body('TKFind'))
@@ -799,7 +824,7 @@ class TargetKitTests(unittest.TestCase):
             self.slash(f'add Somebody With A Long Name {i}')
         self.tick()
         self.assertLessEqual(len(self.body('TKFind')), 255)
-        self.assertTrue(self.body('TKFind').endswith('\n/target Somebody With A Long Name 0\n/tm !8\n/click TKFindMark'))
+        self.assertTrue(self.body('TKFind').endswith('\n/target Somebody With A Long Name 0\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark'))
         self.unit('nameplate1', 'Somebody With A Long Name 7', reach=2, enemy=False, reaction=5)
         self.assertEqual(self.press('TKFind'), '/targetexact Somebody With A Long Name 7')
 
