@@ -28,7 +28,13 @@ function issecretvalue(v) return v == SECRET end
 -- what a secure macro calls (tests/test_targetkit_lua.py runs macro lines through these); hooksecurefunc as in WoW
 -- A token, or a name (part of one; exact: the whole name): the closest unit of that name. As on Forever (TargetKit
 -- 1.4.3's log), a nameplate's token is refused.
-function TargetUnit(what, exact)
+-- PLAYER_TARGET_CHANGED for each change, during the macro, as in the game (TargetKit 1.5.10's log: "target now none",
+-- "target now Black Slayer", "target now Felbeast" before the press's own line)
+local function changed(before)
+  local ev = frames and frames[1]
+  if UNITS.target ~= before and ev and ev.scripts.OnEvent then ev.scripts.OnEvent(ev, "PLAYER_TARGET_CHANGED") end
+end
+local function TargetUnitNow(what, exact)
   if tostring(what):match("^nameplate%d+$") then return end
   if UNITS[what] then UNITS.target = UNITS[what] return end
   local w = tostring(what):lower()
@@ -43,7 +49,8 @@ function TargetUnit(what, exact)
   end
   if best then UNITS.target = best end
 end
-function ClearTarget() UNITS.target = nil end
+function TargetUnit(what, exact) local b = UNITS.target; TargetUnitNow(what, exact); changed(b) end
+function ClearTarget() local b = UNITS.target; UNITS.target = nil; changed(b) end
 NEAREST_ENEMY, NEAREST_PLAYER = nil, nil          -- what the game's own Tab targeting would find (nil: nobody)
 TAB, FTAB = {}, {}                                -- or the game's Tab order, enemies and friendly units: the next one
 local function tabNext(order)
@@ -53,9 +60,13 @@ local function tabNext(order)
   end
   UNITS.target = order[1]
 end
-function TargetNearestEnemy() if NEAREST_ENEMY then UNITS.target = NEAREST_ENEMY return end tabNext(TAB) end
-function TargetNearestFriend() tabNext(FTAB) end
-function TargetNearestEnemyPlayer() if NEAREST_PLAYER then UNITS.target = NEAREST_PLAYER end end
+function TargetNearestEnemy() local b = UNITS.target
+  if NEAREST_ENEMY then UNITS.target = NEAREST_ENEMY else tabNext(TAB) end
+  changed(b) end
+function TargetNearestFriend() local b = UNITS.target; tabNext(FTAB); changed(b) end
+function TargetNearestEnemyPlayer() local b = UNITS.target
+  if NEAREST_PLAYER then UNITS.target = NEAREST_PLAYER end
+  changed(b) end
 function TargetLastTarget() end
 function CastSpellByName() end
 function hooksecurefunc(a, b, c)                -- (name, hook) on a global, or (table, name, hook)
@@ -90,6 +101,7 @@ function UnitName(t) local u = U(t); if not u then return nil end return u.name,
 function UnitIsDeadOrGhost(t) return U(t) and U(t).dead or false end
 function UnitIsPlayer(t) return U(t) and U(t).player or false end
 function UnitCanAttack(_, t) return U(t) and U(t).enemy or false end
+function UnitCanAssist(_, t) local u = U(t); return u ~= nil and not u.enemy end
 function UnitAffectingCombat(t) return U(t) and U(t).combat or false end
 function UnitCreatureType(t) local u = U(t); if not u then return nil end
   return (u.type or 7) == 7 and "Humanoid" or "Beast", u.type or 7 end

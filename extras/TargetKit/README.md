@@ -120,12 +120,19 @@ Revised:
   Number 5 is what catches a rogue as he fades in: in the user's Arathi Basin log TargetKit saw nobody (no nameplate
   yet) and the game's pick took him. What no addon can do: put a rogue TargetKit can't see yet ahead of another player
   it does see in Sap range; then your mouse over the rogue is the way.
-- **TK Find skips corpses (1.5.9, the user: "target macro does not skip dead mobs"):** by name the game takes the
-  closest unit of that name, and right after a kill that's the corpse (TargetKit can't see corpses: no nameplate).
-  So TK Find's macro has `/targetenemy [dead,nohelp]` after its name lines: if your target is now dead and not
-  friendly, the game's Tab to the nearest living enemy instead (usually the next one of the pack, but Tab doesn't
-  check names). Dead friendly players and NPCs on your list stay targeted. The log warns if a press still ends on a
-  corpse.
+- **TK Find skips corpses (1.5.9, the user: "target macro does not skip dead mobs"; 1.5.11, the user: "i am looking
+  for black slayers but when spamming the find macro I get other targets as well, like Felbeasts"):** by name the game
+  takes the closest unit of that name, and right after a kill that's the corpse (TargetKit can't see corpses: no
+  nameplate). 1.5.9 then used the game's Tab, `/targetenemy [dead,nohelp]`, which takes the nearest living enemy
+  whatever its name: the 1.5.10 log showed press after press go "none", "Black Slayer" (the corpse), "Felbeast".
+  Since 1.5.11 TK Find never targets a mob off your list:
+  - The Tab line is only written when Tab can't land off the list: TargetKit sees a living enemy on your list, every
+    other living enemy it sees is on the list too, the game hides none of them, and enemy nameplates are on (Tab goes
+    through the enemies whose nameplates show). Never in the by-name macro (none of your list in sight) or in combat.
+  - Then `/cleartarget [dead,nohelp]`: a corpse still targeted is let go of, so you end with no target rather than a
+    corpse or another mob. A living one further off than the corpse can't be reached by name past it: get closer to it
+    (it becomes the closest of its name) and press again. The log says which way each press went and why.
+  Dead friendly players and NPCs on your list stay targeted. The log warns if a press still ends on a corpse.
 - **TK Find's skull (the user: "make it so target macro adds skull marker too"):** TK Find's macro ends with
   `/tm !8`, after its targeting lines: the skull raid marker on whatever it targeted. The `!` sets it and never
   toggles it off, so pressing again keeps it (the user's RXPGuides targeting macro uses `/tm !7` the same way).

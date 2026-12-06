@@ -66,7 +66,8 @@ class TargetKitTests(unittest.TestCase):
         self.g.NOW += 0.31
         self.g.RUN_TIMERS()
         return '\n'.join(l for l in text.split('\n') if not l.startswith(('#showtooltip', '/click TK'))
-                         and l not in (PICK_MOUSE, '/tm !8', '/targetenemy [dead,nohelp]'))
+                         and l not in (PICK_MOUSE, '/tm !8', '/targetenemy [dead,nohelp]',
+                                                   '/cleartarget [dead,nohelp]'))
 
     def holds(self, conds):
         """A macro line's [conditions], the ones TargetKit writes: [a,b][c] is (a and b) or c; @unit, exists, dead,
@@ -235,7 +236,7 @@ class TargetKitTests(unittest.TestCase):
         self.slash('add Defias')
         self.unit('nameplate1', 'Defias Thug', reach=3, enemy=False, reaction=5)
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/targetexact Defias Thug\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/targetexact Defias Thug\n/cleartarget [dead,nohelp]\n/tm !8\n/click TKFindMark')
         edits = self.g.EDITS
         self.unit('nameplate2', 'Defias Miner', reach=2, enemy=False, reaction=5)    # nearer
         self.tick(wait=0.2)
@@ -467,7 +468,8 @@ class TargetKitTests(unittest.TestCase):
         self.slash('add Zhevra Runner')
         runner = self.unit('nameplate1', 'Zhevra Runner', reach=4, reaction=4)
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/targetexact Zhevra Runner\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/targetexact Zhevra Runner\n/targetenemy [dead,nohelp]'
+                                              '\n/cleartarget [dead,nohelp]\n/tm !8\n/click TKFindMark')
         self.press('TKFind')
         self.assertEqual(runner.icon, 8)
         self.press('TKFind')                                                # again: "!" sets, never toggles off
@@ -477,25 +479,83 @@ class TargetKitTests(unittest.TestCase):
     def test_the_skull_line_also_follows_finding_by_name_and_the_fixed_macro(self):
         self.slash('add Irondeep Trogg')
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/cleartarget\n/target Irondeep Trogg\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/cleartarget\n/target Irondeep Trogg\n/cleartarget [dead,nohelp]\n/tm !8\n/click TKFindMark')
         self.fire('PLAYER_REGEN_DISABLED')                                  # the fixed macro, for combat
         self.assertTrue(self.body('TKFind').endswith('/tm !8\n/click TKFindMark'))
 
     # --- 1.5.9, the user: "target macro does not skip dead mobs" (the game takes the closest of a name: the corpse) ---
-    def test_find_skips_a_corpse_the_name_landed_on(self):
+    def test_find_tabs_past_a_corpse_when_only_list_mobs_are_in_sight(self):
         self.slash('add Plague Monstrosity')
-        corpse = self.unit('world1', 'Plague Monstrosity', plate=False, reach=1, dead=True)    # just killed: no plate
+        self.unit('world1', 'Plague Monstrosity', plate=False, reach=1, dead=True)          # just killed: no plate
         alive = self.unit('nameplate1', 'Plague Monstrosity', reach=4)
         self.g.TAB = self.lua.table_from([alive])                           # the game's Tab: living enemies
         self.press('TKFind')                                                # by name the corpse is the closest
+        self.assertIn('/targetenemy [dead,nohelp]', self.body('TKFind'))
         self.assertEqual(self.g.UNITS.target.guid, alive.guid)
-        self.assertFalse(self.in_log("the macro's skip-a-corpse line didn't take"))
-        del self.g.UNITS.nameplate1                                         # none in sight: the by-name lines
-        self.g.PLATES = self.lua.table()
+        self.assertFalse(self.in_log("the macro's let-go-of-a-corpse line didn't take"))
+
+    def test_find_lets_go_of_a_corpse_when_nobody_on_the_list_is_in_sight(self):
+        """The by-name macro (none of the list in sight) never Tabs: Tab could only land on another mob."""
+        self.slash('add Plague Monstrosity')
+        corpse = self.unit('world1', 'Plague Monstrosity', plate=False, reach=1, dead=True)
+        other = self.unit('nameplate1', 'Wretched Wanderer', reach=3)
+        self.g.TAB = self.lua.table_from([other])
         self.g.UNITS.target = corpse
-        self.g.NOW += 9
         self.press('TKFind')
-        self.assertEqual(self.g.UNITS.target.guid, alive.guid)
+        self.assertNotIn('/targetenemy', self.body('TKFind'))
+        self.assertIsNone(self.g.UNITS.target)                              # the corpse let go of, no other mob
+        self.assertTrue(self.in_log('result: TK Find: the closest Plague Monstrosity is dead, so it let it go.'))
+        self.assertFalse(self.in_log('nobody on your find list'))
+
+    # --- 1.5.11, the user: "i am looking for black slayers but when spamming the find macro I get other targets as
+    # well, like Felbeasts". The log: "target now none", "Black Slayer" (the corpse), "Felbeast": 1.5.9's Tab ---
+    def test_find_never_tabs_to_a_mob_off_the_list_past_a_corpse(self):
+        self.slash('add Black Slayer')
+        self.unit('world1', 'Black Slayer', plate=False, reach=1, dead=True)                # the one just killed
+        felbeast = self.unit('nameplate1', 'Felbeast', reach=3)
+        slayer = self.unit('nameplate2', 'Black Slayer', reach=6)                           # alive, further off
+        self.g.TAB = self.lua.table_from([felbeast, slayer])                # the nearest enemy: the Felbeast
+        for _ in range(4):                                                  # spamming it
+            self.press('TKFind')
+            self.assertIsNone(self.g.UNITS.target)                          # never the Felbeast, never the corpse
+            self.g.NOW += 0.3
+        self.assertNotIn('/targetenemy', self.body('TKFind'))
+        self.assertTrue(self.in_log('a corpse is let go of, no Tab (Felbeast is near and not on your list)'))
+        self.assertTrue(self.in_log('A living one further off'))
+        self.fire('PLAYER_REGEN_DISABLED')                                  # in combat: the by-name macro, no Tab
+        self.assertNotIn('/targetenemy', self.body('TKFind'))
+        self.fire('PLAYER_REGEN_ENABLED')
+        del self.g.UNITS.nameplate1                                         # the Felbeast gone: Tab is safe again
+        self.g.PLATES = self.lua.table_from(['nameplate2'])
+        self.g.TAB = self.lua.table_from([slayer])
+        self.press('TKFind')
+        self.assertEqual(self.g.UNITS.target.guid, slayer.guid)
+
+    def test_find_never_tabs_with_a_hidden_unit_or_enemy_nameplates_off(self):
+        self.slash('add Black Slayer')
+        self.unit('nameplate1', 'Black Slayer', reach=4)
+        self.tick()
+        self.assertIn('/targetenemy [dead,nohelp]', self.body('TKFind'))
+        hidden = self.unit('nameplate2', 'Felbeast', reach=3)
+        hidden.name = self.g.SECRET                                         # the game hides its name
+        hidden.guid = self.g.SECRET
+        self.tick()
+        self.assertNotIn('/targetenemy', self.body('TKFind'))
+        del self.g.UNITS.nameplate2
+        self.g.PLATES = self.lua.table_from(['nameplate1'])
+        self.tick()
+        self.assertIn('/targetenemy [dead,nohelp]', self.body('TKFind'))
+        self.g.CVARS.nameplateShowEnemies = '0'
+        self.tick()
+        self.assertNotIn('/targetenemy', self.body('TKFind'))
+
+    def test_friendly_units_off_the_list_dont_stop_the_tab(self):
+        """/targetenemy never takes a friendly unit, so friends near you don't matter."""
+        self.slash('add Black Slayer')
+        self.unit('nameplate1', 'Black Slayer', reach=4)
+        self.unit('party1', 'Grokka', plate=False, player=True, enemy=False, reaction=5, reach=2)
+        self.tick()
+        self.assertIn('/targetenemy [dead,nohelp]', self.body('TKFind'))
 
     def test_a_dead_friendly_player_on_the_list_is_kept(self):
         self.slash('add Brakka')
@@ -712,7 +772,7 @@ class TargetKitTests(unittest.TestCase):
         return any(text in line for line in self.logged())
 
     def test_login_logs_the_settings_that_matter_and_the_macros(self):
-        self.assertTrue(self.in_log('addon: TargetKit 1.5.10 loaded; act on key down 1, enemy nameplates 1, friendly'
+        self.assertTrue(self.in_log('addon: TargetKit 1.5.11 loaded; act on key down 1, enemy nameplates 1, friendly'
                                     ' nameplates 0, soft enemy target 1, nameplate range 41; find list: 0 names'))
         self.assertTrue(self.in_log('macros: TK Sap: made, #showtooltip Sap / /cast [@mouseover,harm,nodead] Sap / '))
         self.assertTrue(self.in_log(' / /cast Sap / /click TKSapMark'))
@@ -813,7 +873,7 @@ class TargetKitTests(unittest.TestCase):
         self.slash('add Brakka')
         friend = self.unit('softfriend', 'Brakka', plate=False, player=True, enemy=False, reaction=5, reach=4)
         self.tick()
-        self.assertEqual(self.body('TKFind'), '/targetexact Brakka\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark')
+        self.assertEqual(self.body('TKFind'), '/targetexact Brakka\n/cleartarget [dead,nohelp]\n/tm !8\n/click TKFindMark')
         del self.g.UNITS.softfriend                                          # the soft target moved on
         self.g.UNITS.world1 = friend                                         # still there, out of the addon's sight
         self.run_macro(self.body('TKFind'))
@@ -824,7 +884,7 @@ class TargetKitTests(unittest.TestCase):
             self.slash(f'add Somebody With A Long Name {i}')
         self.tick()
         self.assertLessEqual(len(self.body('TKFind')), 255)
-        self.assertTrue(self.body('TKFind').endswith('\n/target Somebody With A Long Name 0\n/targetenemy [dead,nohelp]\n/tm !8\n/click TKFindMark'))
+        self.assertTrue(self.body('TKFind').endswith('\n/target Somebody With A Long Name 0\n/cleartarget [dead,nohelp]\n/tm !8\n/click TKFindMark'))
         self.unit('nameplate1', 'Somebody With A Long Name 7', reach=2, enemy=False, reaction=5)
         self.assertEqual(self.press('TKFind'), '/targetexact Somebody With A Long Name 7')
 

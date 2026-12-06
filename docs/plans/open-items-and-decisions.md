@@ -111,6 +111,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
 - [ ] B14. (2026-12-06: TK Pickpocket in a dungeon done: Blackrock Depths hides every mob's id, name and distance
       from addons, like Alterac Valley, and TK Pickpocket works there on the game's own targeting, 177 Pick Pockets in
       189 presses; TargetKit 1.5.10's log names hidden units honestly.)
+      (2026-12-06, TargetKit 1.5.11: TK Find no longer Tabs to mobs off the list past a corpse; left: spam it at
+      Black Slayers with Felbeasts near, then `/reload`: no Felbeast, a corpse let go of, the log saying why.)
       (2026-11-27 evening, TargetKit 1.5.6, our extra addon.) Done: TK Find (friendly players; same-named mobs:
       the closest, the user's choice), TK Sap in battlegrounds (the user: "sap working correctly"; stealthed players
       first, 1.5.3). Left: TK Pickpocket in the open world (the closest robbable humanoid, a camp of one

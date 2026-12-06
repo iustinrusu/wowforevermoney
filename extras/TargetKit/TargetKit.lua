@@ -38,7 +38,7 @@
 -- these bands: Pick Pocket's range (5 yd), Sap's range, 10 yd (duel), 11 yd (trade), 28 yd (follow), further. Within a
 -- band, the unit whose nameplate is lower on the screen (usually nearer the camera) comes first.
 
-local VERSION = "1.5.10"
+local VERSION = "1.5.11"
 local PICK_POCKET, SAP = 921, 6770
 local MELEE = 1752                                        -- Sinister Strike: melee range, and it takes players
 local SAP_IDS = { [6770] = true, [2070] = true, [11297] = true }        -- Sap, every rank
@@ -707,10 +707,32 @@ local function findFixed(n)
   return table.concat(lines, "\n")
 end
 
+-- 1.5.11 (the user: "i am looking for black slayers but when spamming the find macro I get other targets as well, like
+-- Felbeasts"). 1.5.9 Tabbed whenever the name landed on a corpse, and the game's Tab takes the nearest living enemy, on
+-- the list or not: the log had "target now none", "Black Slayer" (the corpse), "Felbeast" on press after press. So Tab
+-- is only written where it can't land off the list: TargetKit sees a living enemy on the list, every other living enemy
+-- it sees is on the list too, the game hides none of them, and enemy nameplates are on (Tab goes through the enemies
+-- whose nameplates show; with them off TargetKit can't see what Tab would reach). Otherwise a corpse is let go of.
+local function tabPast(units)
+  if cvar("nameplateShowEnemies") ~= "1" then return false, "enemy nameplates are off" end
+  if (units.unseen or 0) > 0 then return false, "the game hides " .. units.unseen .. " near you" end
+  local mine = false
+  for _, c in ipairs(units) do
+    if yes(UnitCanAttack, "player", c.unit) ~= false and not dead(c.unit) then        -- unknown counts as an enemy
+      local okW, w = pcall(wanted, c.unit)
+      if not (okW and w) then return false, (nameOf(c.unit) or HIDDEN_UNIT) .. " is near and not on your list" end
+      mine = true
+    end
+  end
+  if not mine then return false, "no living enemy on your list in sight" end
+  return true
+end
+
 local function findBuild(units)
   if #db.find == 0 then return "", "empty list", nil, {} end
+  units = units or visibleUnits()
   local list, rejected, others = {}, {}, 0
-  for _, c in ipairs(units or visibleUnits()) do
+  for _, c in ipairs(units) do
     local okWhy, why = pcall(findWhyNot, c.unit)
     if not okWhy then why = "the game hides it here" end
     if not why then
@@ -730,8 +752,12 @@ local function findBuild(units)
   -- TK Find only ever targets by name, so only what's on your list: the closest match; with one of them targeted,
   -- the next name from the list in sight (each once a round, then round again). Mobs sharing a name: the closest.
   if #list == 0 then
-    return nil, "none in sight, so by name (with the full names seen that contain a list entry)", nil, saw
+    return nil, "none in sight, so by name (with the full names seen that contain a list entry); a corpse is let go of",
+      nil, saw
   end
+  local tab, tabWhy = tabPast(units)
+  local past = tab and "; past a corpse, the game's Tab (only your list in sight)"
+    or ("; a corpse is let go of, no Tab (" .. tabWhy .. ")")
   local fresh = GetTime() - last.find.t > CYCLE                       -- a pause: a new round
   local done = fresh and {} or (last.find.names or {})
   local tname = nameOf("target")
@@ -747,18 +773,18 @@ local function findBuild(units)
     if other then
       local n = nameOf(other.unit)
       return targetLine(other), "your target " .. shown("target", "?") .. " is on the list; the next name, by name: "
-        .. describe(other), n, saw, { name = n, from = tname }
+        .. describe(other) .. past, n, saw, { name = n, from = tname, tab = tab }
     end
     if again then
       local n = nameOf(again.unit)
       return targetLine(again), "your target " .. shown("target", "?") .. " is on the list; every name had, so round again"
-        .. " by name: " .. describe(again), n, saw, { name = n, from = tname, reset = true }
+        .. " by name: " .. describe(again) .. past, n, saw, { name = n, from = tname, reset = true, tab = tab }
     end
   end
   local pick = list[1]
   local n = nameOf(pick.unit)
-  return targetLine(pick), "the closest on the list: " .. describe(pick) .. " (" .. #list .. " in sight)", n, saw,
-    { name = n }
+  return targetLine(pick), "the closest on the list: " .. describe(pick) .. " (" .. #list .. " in sight)" .. past, n,
+    saw, { name = n, tab = tab }
 end
 
 -- ---------- the macros ----------
@@ -770,6 +796,7 @@ local BUTTONS = {             -- name: the marker button (TKFindMark) and the ke
 }
 
 local watching                                           -- the last press, for 2 s: what came of it goes to the log
+local lastCorpse                                         -- { t, name }: the last time a dead, not friendly unit was targeted
 local saidNobody, saidMissed, targetBefore = 0, {}, "none"
 
 -- A macro: its tooltip line, the choice, and last a /click on a plain button (the marker). Clicking that runs no
@@ -847,18 +874,22 @@ end
 local SKULL_LINE = "/tm !8"
 -- 1.5.9 (the user: "target macro does not skip dead mobs"): by name the game takes the closest unit of that name, and
 -- after a kill that's the corpse (the log: TK Find's by-name lines on every press; TargetKit can't see corpses, they
--- have no nameplate). So TK Find's macro also says: if what you now target is dead and not friendly, the game's Tab
--- to the nearest living enemy instead. Friendly dead (players, NPCs) stay: they count, the user's first request. The
--- user's RXPGuides targeting macro handles corpses the same way ("/targetlasttarget [dead]").
-local SKIP_DEAD = "/targetenemy [dead,nohelp]"
+-- have no nameplate). Friendly dead (players, NPCs) stay: they count, the user's first request. A line's [dead] sees
+-- the target a /target line before it set (the 1.5.10 log: the Tab ran with a living target before the press).
+-- 1.5.9 Tabbed to the nearest living enemy, which took mobs off the list (Felbeasts, 1.5.11, see tabPast). Now: the
+-- Tab only where tabPast says it can't land off the list, then a corpse still targeted is let go of: no target, never
+-- one off your list.
+local TAB_PAST = "/targetenemy [dead,nohelp]"
+local LET_GO = "/cleartarget [dead,nohelp]"
 local function skullFor(b) return b.name == "TKFind" and db and db.skull ~= false end
-local function tailRoom(b)                               -- room TK Find's last lines take
+local function tailRoom(b)                               -- room TK Find's last lines take (the by-name macro has no Tab)
   if b.name ~= "TKFind" then return 0 end
-  return #SKIP_DEAD + 1 + (skullFor(b) and (#SKULL_LINE + 1) or 0)
+  return #LET_GO + 1 + (skullFor(b) and (#SKULL_LINE + 1) or 0)
 end
-local function withSkull(b, text)                        -- TK Find's last lines: skip a corpse, then the skull
+local function withSkull(b, text, tab)                   -- TK Find's last lines: past a corpse, then the skull
   if b.name ~= "TKFind" or not text or text == "" then return text end
-  text = text .. "\n" .. SKIP_DEAD
+  if tab then text = text .. "\n" .. TAB_PAST end
+  text = text .. "\n" .. LET_GO
   if skullFor(b) then text = text .. "\n" .. SKULL_LINE end
   return text
 end
@@ -877,7 +908,7 @@ local function prepare(force)                            -- look once, write all
     local ok = try(b.macro .. " choosing", function() text, why, expect, saw, extra = b.build(units, n) end)
     if not ok then text, why, expect, saw, extra = nil, "an error (logged), so the fixed macro", nil, {}, nil end
     if not text then why = why or "nothing found, so the fixed macro" end
-    local body, kept = compose(b, withSkull(b, text or b.fixed(n)))
+    local body, kept = compose(b, withSkull(b, text or b.fixed(n), text and extra and extra.tab))
     b.state = { text = kept, why = why, expect = expect, saw = saw or {}, extra = extra or {} }
     b.body = body
     -- TK Sap and TK Pickpocket: a new choice (a player in Sap range, the next one to rob as you walk past) is
@@ -927,7 +958,7 @@ local function afterPress(p)                             -- 0.3 s after a press:
   local b, st = p.b, p.st
   if b.name == "TKFind" and yes(UnitIsDeadOrGhost, "target") and yes(UnitCanAssist, "player", "target") == false then
     log("WARN", "TK Find: your target is dead and not friendly (" .. (nameOf("target") or "a hidden name") .. "):"
-      .. " the macro's skip-a-corpse line didn't take")
+      .. " the macro's let-go-of-a-corpse line didn't take")
   end
   local after = shown("target", "none")
   log("result", b.macro .. ": the game ran " .. (#p.ran > 0 and table.concat(p.ran, ", ") or "nothing we watch")
@@ -941,7 +972,15 @@ local function afterPress(p)                             -- 0.3 s after a press:
         .. "). /reload and tell Claude: the log has the details.")
     end
   end
-  if b.name == "TKFind" and after == "none" and #db.find > 0 and GetTime() - saidNobody > 3 then
+  if b.name == "TKFind" and after == "none" and p.corpse and GetTime() - saidNobody > 3 then
+    saidNobody = GetTime()
+    local msg = "TK Find: the closest " .. p.corpse .. " is dead, so it let it go."
+      .. ((st.extra or {}).tab and " The game's Tab found no living one in front of you either."
+        or " A living one further off can't be reached past it without the game's Tab, which could take other mobs"
+          .. " near you: get closer to it and press again.")
+    log("result", msg)
+    note(msg)
+  elseif b.name == "TKFind" and after == "none" and #db.find > 0 and GetTime() - saidNobody > 3 then
     saidNobody = GetTime()
     local msg = "TK Find: nobody on your find list (" .. table.concat(db.find, ", ") .. ") is near enough to target."
       .. " The game's own target-by-name found nobody either."
@@ -977,7 +1016,8 @@ local function onPress(b)                                -- the macro's last lin
     if x.name then last.find.names[x.name] = true end
     last.find.t = now
   end
-  local p = { b = b, st = st, ran = ran, before = targetBefore, at = now }
+  local p = { b = b, st = st, ran = ran, before = targetBefore, at = now,
+              corpse = lastCorpse and now - lastCorpse.t <= 0.1 and lastCorpse.name or nil }
   if C_Timer then
     C_Timer.After(0, function() try("TargetKit choosing", prepare, true) end)    -- the next press: written fresh
     C_Timer.After(0.3, function() try(b.macro .. " result", afterPress, p) end)
@@ -1492,6 +1532,9 @@ local function onEvent(_, event, a1, a2, a3)
     if a1 == "player" then outcome(spellName(a3) or tostring(a3), "failed") end
   elseif event == "PLAYER_TARGET_CHANGED" then
     rememberName("target")
+    if yes(UnitIsDeadOrGhost, "target") and yes(UnitCanAssist, "player", "target") == false then
+      lastCorpse = { t = GetTime(), name = shown("target", "?") }   -- a press that lets it go says so (1.5.11)
+    end
     outcome("target now", shown("target", "none"))
   elseif event == "UPDATE_MOUSEOVER_UNIT" then
     rememberName("mouseover")

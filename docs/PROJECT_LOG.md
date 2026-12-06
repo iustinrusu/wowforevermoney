@@ -758,6 +758,13 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-06 (TargetKit 1.5.10's log, Black Slayers, 89 TK Find presses) Within one macro run, a line's [dead] sees
+  the target a /target line before it set: with a living mob targeted before the press, "/target Black Slayer" took
+  the closest of that name, a corpse, and the next line "/targetenemy [dead,nohelp]" ran (TargetNearestEnemy in the
+  hooks; 65 of the 89 presses). The game's Tab from a corpse takes the nearest living enemy whatever its name: 24
+  presses ended on a Felbeast and 9 on a Wretched Lost One; on 29 it found nobody and the corpse stayed. Each such
+  press fired PLAYER_TARGET_CHANGED three times inside the macro ("none", the corpse, the Felbeast), before the
+  macro's last line. (1.4.2's fact stands: a condition after /cleartarget still saw the old target.)
 - 2026-11-28 (TSM + game tables): 353 items are quest-type (class 12) and don't bind (Bonding 0); 166 of them have
   region sales (Pristine Black Diamond 42 a day, Vulture Gizzard 73, Basilisk Brain 104, Blasted Boar Lung 179,
   Encrypted Twilight Text 140, Morrowgrain 408, Darkmoon cards). Bound ones (Bonding 4: 2,764 items; 1: 770) have none,
@@ -1058,6 +1065,24 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-06** (second part) TargetKit 1.5.11 (the user: "i am looking for black slayers but when spamming the find
+  macro I get other targets as well, like Felbeasts"). The log (Verified facts, 2026-12-06): every off-list target
+  came from 1.5.9's corpse line, the game's Tab after the name landed on a Black Slayer corpse. TK Find now never
+  targets a mob off the list:
+  - The Tab line (`/targetenemy [dead,nohelp]`) is written only when it can't land off the list (`tabPast`): TargetKit
+    sees a living enemy on the list, every other living enemy it sees is on the list too, the game hides none of
+    them, and enemy nameplates are on. Never in the by-name macro (none of the list in sight) or the combat macro.
+  - Then `/cleartarget [dead,nohelp]` always: a corpse still targeted is let go of (no target, not the corpse, not
+    another mob). Claude's choice over keeping the corpse: the user asked for dead mobs to be skipped (1.5.9). What
+    can't be done: reach a living one further off than a corpse of its name while other mobs are near (by name takes
+    the closest, Tab takes anyone); walking closer makes it the closest.
+  - The log says which way each press went ("past a corpse, the game's Tab (only your list in sight)" or "a corpse is
+    let go of, no Tab (Felbeast is near and not on your list)"), and a press that let a corpse go says so instead of
+    "nobody on your find list is near". Harness: UnitCanAssist, and PLAYER_TARGET_CHANGED on every target change.
+    Tests: 79 TargetKit (new: never Tab to a mob off the list past a corpse, from the user's log; no Tab with a hidden
+    unit or enemy nameplates off; friendly units don't stop the Tab; the by-name macro lets a corpse go); 495 in all
+    pass. README. Copied into AddOns (`Interface/AddOns/TargetKit`); not yet tried in game.
 
 - **2026-12-06** (second part) Wowhead reading session 11 (to-do C1; the user: "Yes, start it"). 20 pages, 2 minutes
   apart, no block: the 14 material pages of 2026-11-14 again (samples now 10-50x bigger), the Floating Debris pool
