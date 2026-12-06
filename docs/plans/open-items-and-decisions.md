@@ -107,10 +107,13 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       ago" show (the user's screenshot, nothing looted yet). Left: XP and loot counted after a few kills; a container
       as "not opened yet" without the app; addon 1.6.3's fold ("–" at the top right or /gea min: a screenshot folded
       and open, and that the window doesn't jump when folding).
-- [ ] B14. (2026-11-27 evening, TargetKit 1.5.6, our extra addon.) Done: TK Find (friendly players; same-named mobs:
+- [ ] B14. (2026-12-06: TK Pickpocket in a dungeon done: Blackrock Depths hides every mob's id, name and distance
+      from addons, like Alterac Valley, and TK Pickpocket works there on the game's own targeting, 177 Pick Pockets in
+      189 presses; TargetKit 1.5.10's log names hidden units honestly.)
+      (2026-11-27 evening, TargetKit 1.5.6, our extra addon.) Done: TK Find (friendly players; same-named mobs:
       the closest, the user's choice), TK Sap in battlegrounds (the user: "sap working correctly"; stealthed players
-      first, 1.5.3). Left: TK Pickpocket in the open world and a dungeon (the closest robbable humanoid, a camp of one
-      name, walking past a group); whether dungeons hide mob names like Alterac Valley (the log says "the game hides");
+      first, 1.5.3). Left: TK Pickpocket in the open world (the closest robbable humanoid, a camp of one
+      name, walking past a group);
       TK Find on a name typed in Alterac Valley ("Irondeep Trogg": does the game take it?); TK Sap on mobs outside
       battlegrounds (1.5.5); TK Find's skull marker (1.5.8: a `/tm !8` macro line; 1.5.7's addon call was forbidden). After
       each, `/reload` and Claude reads TargetKitDB.log.

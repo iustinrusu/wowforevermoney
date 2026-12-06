@@ -712,7 +712,7 @@ class TargetKitTests(unittest.TestCase):
         return any(text in line for line in self.logged())
 
     def test_login_logs_the_settings_that_matter_and_the_macros(self):
-        self.assertTrue(self.in_log('addon: TargetKit 1.5.9 loaded; act on key down 1, enemy nameplates 1, friendly'
+        self.assertTrue(self.in_log('addon: TargetKit 1.5.10 loaded; act on key down 1, enemy nameplates 1, friendly'
                                     ' nameplates 0, soft enemy target 1, nameplate range 41; find list: 0 names'))
         self.assertTrue(self.in_log('macros: TK Sap: made, #showtooltip Sap / /cast [@mouseover,harm,nodead] Sap / '))
         self.assertTrue(self.in_log(' / /cast Sap / /click TKSapMark'))
@@ -962,6 +962,47 @@ class TargetKitTests(unittest.TestCase):
                                     " from scratch"))
         self.assertEqual(self.g.UNITS.target.name, 'Shadowfang')
         self.assertIsNot(self.g.UNITS.target, far)
+
+    def test_where_the_game_hides_the_mobs_the_log_says_so_and_the_game_targets(self):
+        """1.5.10, the user's Blackrock Depths log (2026-12-06): the game hid every mob's id and name from addons, so
+        TargetKit saw nobody and the game's own Tab did the targeting. That worked (Pick Pocket went off 177 times in
+        189 presses), but the log wrote each hidden mob as nobody: "target none -> none", "cast Pick Pocket on no
+        target"."""
+        hidden = self.g.SECRET
+        self.unit('nameplate1', hidden, guid=hidden, reach=1)
+        self.unit('nameplate2', hidden, guid=hidden, reach=3)
+        guard = self.lua.table_from({'name': hidden, 'guid': hidden, 'enemy': True, 'type': 7, 'reach': 1})
+        self.g.NEAREST_ENEMY = guard
+        text = self.press('TKPick')
+        self.assertEqual(text, '/targetenemy [noharm][dead]\n/cast Sap\n/cast Pick Pocket')
+        self.assertTrue(self.lua.eval('function(a, b) return a == b end')(self.g.UNITS.target, guard))
+        self.assertTrue(self.in_log("press: TK Pickpocket: no humanoid to rob in sight (the game hides 2 units here from"
+                                    " addons, so the game's own targeting picks) -> "))
+        self.fire('PLAYER_TARGET_CHANGED')
+        self.fire('UNIT_SPELLCAST_SUCCEEDED', 'player', 'Cast-1', 921)
+        self.assertTrue(self.in_log('; target none -> a unit the game hides'))
+        self.assertTrue(self.in_log('result: TK Pickpocket: target now a unit the game hides'))
+        self.assertTrue(self.in_log('result: TK Pickpocket: cast Pick Pocket on a unit the game hides'))
+        self.assertFalse(self.in_log('target now none'))
+        self.assertFalse(self.in_log('on no target'))
+        # the next press: how far that hidden mob is is hidden too, so it's let go of for the game's nearest enemy
+        # (as before 1.5.10; in the user's log those presses robbed 51 times of 55, never a mob robbed already)
+        self.g.C_Spell.IsSpellInRange = self.lua.eval('function() return SECRET end')
+        self.g.CheckInteractDistance = self.lua.eval('function() return SECRET end')
+        self.g.NOW += 3
+        text = self.press('TKPick')
+        self.assertEqual(text, '/cleartarget\n/targetenemy\n/cast Sap\n/cast Pick Pocket')
+        self.assertTrue(self.in_log("and the game hides how far your target (a unit the game hides) is: the game's"
+                                    " nearest enemy instead"))
+        self.assertTrue(self.in_log('; target a unit the game hides -> a unit the game hides'))
+        # no target (the game's Tab found nobody), the cast on your soft target: said so
+        self.g.UNITS.target = None
+        self.g.NEAREST_ENEMY = None
+        self.g.UNITS.softenemy = guard
+        self.press('TKPick')
+        self.fire('UNIT_SPELLCAST_SUCCEEDED', 'player', 'Cast-2', 921)
+        self.assertTrue(self.in_log('cast Pick Pocket on a unit the game hides (your soft target)'))
+        self.assertFalse(self.in_log('ERROR'))
 
     def test_the_addon_compiles_and_the_toc_loads_it(self):
         toc = (KIT / 'TargetKit.toc').read_text(encoding='utf-8')

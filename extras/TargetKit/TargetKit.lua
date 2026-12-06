@@ -38,7 +38,7 @@
 -- these bands: Pick Pocket's range (5 yd), Sap's range, 10 yd (duel), 11 yd (trade), 28 yd (follow), further. Within a
 -- band, the unit whose nameplate is lower on the screen (usually nearer the camera) comes first.
 
-local VERSION = "1.5.9"
+local VERSION = "1.5.10"
 local PICK_POCKET, SAP = 921, 6770
 local MELEE = 1752                                        -- Sinister Strike: melee range, and it takes players
 local SAP_IDS = { [6770] = true, [2070] = true, [11297] = true }        -- Sap, every rank
@@ -156,6 +156,17 @@ local hidden = false                                     -- a look met units the
 local function nameOf(u)                                 -- a unit's name, nil when hidden or refused
   local ok, n = pcall(UnitName, u)
   if ok and known(n) then return n end
+end
+-- A unit's name for the log (1.5.10). Where the game hides mobs' names from addons (Blackrock Depths, Alterac Valley)
+-- the log wrote such a unit as "none" until 1.5.9, as if there were no target: the user's 189 TK Pickpocket presses in
+-- Blackrock Depths read "target none -> none" while Pick Pocket went off 177 times. nobody: what to say when there is
+-- no unit at all.
+local HIDDEN_UNIT = "a unit the game hides"
+local function shown(u, nobody)
+  local n = nameOf(u)
+  if n then return n end
+  if yes(UnitExists, u) then return HIDDEN_UNIT end
+  return nobody
 end
 -- A player's whole name. On Forever players have a first and a last name ("FirstName LastName", the user, 1.5.2), and
 -- the game hands the last name to addons in the field other versions use for the realm: UnitName gives "Rayna", "Duskmere"
@@ -277,6 +288,7 @@ local TOKENS = { "mouseover", "softenemy", "softinteract", "softfriend", "target
 local rememberName                                       -- set below (TK Find)
 local function visibleUnits()
   local out, seen = {}, {}
+  out.unseen = 0                                         -- units in sight whose id and name the game hides (1.5.10)
   local function add(u)
     if not yes(UnitExists, u) or yes(UnitIsUnit, u, "player") ~= false then return end
     local ok, g = pcall(UnitGUID, u)
@@ -288,7 +300,10 @@ local function visibleUnits()
         log("addon", "the game hides some units' ids from addons here (" .. u .. "), so TargetKit knows them by name"
           .. (n and "" or " (this one's name is hidden too, so it isn't seen)"))
       end
-      if not n then return end
+      if not n then
+        if u:match("^nameplate%d+$") then out.unseen = out.unseen + 1 end    -- counted once: by its nameplate
+        return
+      end
       g, masked = "name:" .. n, true
     end
     if not seen[g] then
@@ -465,7 +480,7 @@ local function sapBuild(units)
     local pvp = inPvP()
     if not tplayer and pvp then head[#head + 1] = "/targetenemyplayer" end
     head[#head + 1] = "/cast " .. sap
-    return table.concat(head, "\n"), "no enemy player in Sap range in sight; your target " .. (tname or "?")
+    return table.concat(head, "\n"), "no enemy player in Sap range in sight; your target " .. shown("target", "?")
       .. " is in Sap range, so it stays" .. ((tplayer or not pvp) and "" or " (unless the game finds an enemy player)"),
       nil, saw
   end
@@ -479,8 +494,8 @@ local function sapBuild(units)
   if players_first then head[#head + 1] = "/targetenemyplayer"
   elseif not n then head[#head + 1] = "/targetenemy" end
   head[#head + 1] = "/cast " .. sap
-  local why = not yes(UnitExists, "target") and "no target" or (r == nil and ("your target " .. (tname or "?")
-    .. " can't be measured here") or ("your target " .. (tname or "?") .. " is out of Sap range"))
+  local why = not yes(UnitExists, "target") and "no target" or (r == nil and ("your target " .. shown("target", "?")
+    .. " can't be measured here") or ("your target " .. shown("target", "?") .. " is out of Sap range"))
   if n and not players_first then
     return table.concat(head, "\n"), "no enemy player in sight; the closest NPC in Sap range: " .. describe(n), nil, saw
   end
@@ -600,13 +615,25 @@ pickChoose = function(units)
     end
   end
   if not c then
-    if yes(UnitExists, "target") and yes(UnitCanAttack, "player", "target") and not dead("target")
-        and (reach("target") or 6) > 2 then
-      return "/cleartarget\n/targetenemy\n/cast " .. SAPN() .. "\n/cast " .. PP(), "no humanoid to rob in sight, and"
-        .. " your target " .. (nameOf("target") or "?") .. " is out of Sap range: the game's nearest enemy instead",
-        nil, saw
+    -- 1.5.10: where the game hides the mobs (Blackrock Depths), say so; the game's own targeting does the work there
+    local nobody = "no humanoid to rob in sight"
+    local unseen = units and units.unseen or 0
+    if unseen > 0 then
+      nobody = nobody .. " (the game hides " .. unseen .. (unseen == 1 and " unit" or " units") .. " here from addons,"
+        .. " so the game's own targeting picks)"
     end
-    return nil, "no humanoid to rob in sight", nil, saw
+    if yes(UnitExists, "target") and yes(UnitCanAttack, "player", "target") and not dead("target") then
+      -- a target out of Sap range, or one whose distance the game hides, is let go of (in the user's Blackrock Depths
+      -- log those presses robbed 51 times of 55 and never met a mob robbed already)
+      local r = reach("target")
+      if (r or 6) > 2 then
+        local who = shown("target", "?")
+        return "/cleartarget\n/targetenemy\n/cast " .. SAPN() .. "\n/cast " .. PP(), nobody .. ", and "
+          .. (r and ("your target " .. who .. " is out of Sap range") or ("the game hides how far your target (" .. who
+          .. ") is")) .. ": the game's nearest enemy instead", nil, saw
+      end
+    end
+    return nil, nobody, nil, saw
   end
   local lines = { targetLine(c) }
   if not hasSap(c.unit) then lines[#lines + 1] = "/cast " .. SAPN() end
@@ -719,12 +746,12 @@ local function findBuild(units)
     end
     if other then
       local n = nameOf(other.unit)
-      return targetLine(other), "your target " .. (tname or "?") .. " is on the list; the next name, by name: "
+      return targetLine(other), "your target " .. shown("target", "?") .. " is on the list; the next name, by name: "
         .. describe(other), n, saw, { name = n, from = tname }
     end
     if again then
       local n = nameOf(again.unit)
-      return targetLine(again), "your target " .. (tname or "?") .. " is on the list; every name had, so round again"
+      return targetLine(again), "your target " .. shown("target", "?") .. " is on the list; every name had, so round again"
         .. " by name: " .. describe(again), n, saw, { name = n, from = tname, reset = true }
     end
   end
@@ -838,8 +865,7 @@ end
 
 local function prepare(force)                            -- look once, write all three (out of combat)
   if not db or InCombatLockdown() then return end
-  local okName, tn = pcall(UnitName, "target")
-  targetBefore = (okName and known(tn)) and tn or "none"
+  targetBefore = shown("target", "none")
   local okLook, units = pcall(visibleUnits)
   if not okLook then
     try("TargetKit looking", error, units)               -- logged (and counted) like any error
@@ -903,7 +929,7 @@ local function afterPress(p)                             -- 0.3 s after a press:
     log("WARN", "TK Find: your target is dead and not friendly (" .. (nameOf("target") or "a hidden name") .. "):"
       .. " the macro's skip-a-corpse line didn't take")
   end
-  local after = nameOf("target") or "none"
+  local after = shown("target", "none")
   log("result", b.macro .. ": the game ran " .. (#p.ran > 0 and table.concat(p.ran, ", ") or "nothing we watch")
     .. "; target " .. p.before .. " -> " .. after)
   if st.expect and nameOf("target") ~= st.expect then
@@ -1453,7 +1479,11 @@ local function onEvent(_, event, a1, a2, a3)
     prepare(true)                                        -- out of combat again: look and write
     if pendingKeys then pendingKeys = false; applyKeys() end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-    if a1 == "player" then outcome("cast", spellName(a3) or tostring(a3), "on", nameOf("target") or "no target") end
+    if a1 == "player" then                                -- with no target, a cast goes to your soft target (1.5.10)
+      local soft = shown("softenemy")
+      outcome("cast", spellName(a3) or tostring(a3), "on", shown("target")
+        or (soft and (soft .. " (your soft target)")) or "no target")
+    end
     if a1 == "player" and a3 == PICK_POCKET and db then        -- robbed: skip it from now on
       local g = UnitGUID("target")
       if known(g) then db.picked[g] = time() end
@@ -1462,7 +1492,7 @@ local function onEvent(_, event, a1, a2, a3)
     if a1 == "player" then outcome(spellName(a3) or tostring(a3), "failed") end
   elseif event == "PLAYER_TARGET_CHANGED" then
     rememberName("target")
-    outcome("target now", nameOf("target") or "none")
+    outcome("target now", shown("target", "none"))
   elseif event == "UPDATE_MOUSEOVER_UNIT" then
     rememberName("mouseover")
   elseif event == "NAME_PLATE_UNIT_ADDED" or event == "PLAYER_SOFT_ENEMY_CHANGED" then

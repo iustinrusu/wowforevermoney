@@ -1008,6 +1008,20 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 - (2026-11-27, the user in game with TargetKit 1.4.4) Targeting by name reaches a mob whose nameplate isn't showing;
   the game's Tab only goes through mobs whose nameplates are showing (on screen, within the nameplate range, 41 yd
   in the user's settings). So cycling same-named mobs covers only those on screen; no addon way around it.
+- (2026-12-06, TargetKit 1.5.9's log, Blackrock Depths, game build 71309) Dungeons hide mobs from addons the way
+  Alterac Valley does: every mob's id (UnitGUID) and name came back hidden, and so did how far it is (TargetKit's range
+  checks answered nothing), so an addon can't see, rank or remember any of them. The game's own targeting still works:
+  189 TK Pickpocket presses in 30 minutes, all on the fixed macro (`/targetenemy [noharm][dead]`, or `/cleartarget`
+  then `/targetenemy`, then Sap and Pick Pocket): Pick Pocket went off 177 times, Sap 134; the game said "already had
+  its pockets picked" 7 times, all on presses that kept the target.
+- (2026-12-06) The 5 Dec patch (client build 71139 -> 71309), from comparing the two builds' game tables: mostly class
+  and spell balance (food, drink, First Aid and healing potions heal or restore about 25% more; Tier 1 set bonuses
+  renamed). For gold: 4 Forever recipes take new ingredients (SAF-T Tabs and SAF-T Copper Bomb: Linen Cloth instead
+  of a Linen Cloak; Skywall Souffle: 1 Small Egg and Mild Spices instead of 2 eggs and Simple Flour; Pincer Bites:
+  Mild Spices instead of Simple Flour), and the client tables now say Blinding Powder and Encrypted Twilight Text
+  don't bind (the server's data already had them tradeable: TSM shows 1,630 and 218 sold a day). No item was added or
+  removed, no vendor price changed. The app takes recipes from the game tables, so it uses the new ingredients;
+  ForeverRecipes (build 70938) still lists the old ones (Data health warns, 4 recipes).
 
 ## What to do next
 
@@ -1044,6 +1058,23 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-06** The 5 Dec patch and TargetKit 1.5.10 (the user: "Patch, then Pickpocket").
+  - Patch: the app hadn't run since 29 Nov. On start it downloaded build 1.60.1.71309's game tables from wago.tools
+    (17 CSVs, about 13 MB, same as every build) and inferred the hotfix cache layout for it. The two builds' tables
+    compared: what changed is in Verified facts (2026-12-06); nothing in the app needed a change. `python -m wfm.audit`:
+    11 pass, 10 warn, no failures; one warning is the patch's: "4 recipes differ" from ForeverRecipes (the new
+    ingredients; ForeverRecipes is from build 70938). `python -m wfm.anomalies` ran. There's a 7-day gap in the app's own price
+    history (29 Nov - 6 Dec), since it records scans only while it runs.
+  - TK Pickpocket in Blackrock Depths (the user's 189 presses today): Claude first read the log as "it never set a
+    target" and told the user so. That was wrong: the game hid every mob's name there, and TargetKit wrote a hidden
+    target as "none" and a cast on one as "on no target". Counted properly, Pick Pocket went off 177 times (Verified
+    facts). TargetKit's choices are unchanged; 1.5.10 makes the log say what happened: a unit the game hides is
+    "a unit the game hides" (target before and after a press, "target now", casts, the why), a cast with no target
+    names your soft target, and a press that saw nobody says how many units in sight the game hid ("so the game's own
+    targeting picks"); when the distance of your target is hidden the why says so instead of "out of Sap range".
+    README. Test: the Blackrock Depths case (75 TargetKit tests; 491 in all pass). Copied into AddOns.
+  - Checklist B14: TK Pickpocket in a dungeon and "do dungeons hide mob names": done.
 
 - **2026-11-29** TargetKit 1.5.9 (the user: "target macro does not skip dead mobs"). The log: TK Find's by-name lines
   (none of the list in sight, or the fixed combat macro) on every press; the game's /target by name takes the closest

@@ -136,6 +136,13 @@ Revised:
   there is one, so hovering a mob and pressing robs that one. That's the way where the game hides the mobs from
   TargetKit (Alterac Valley: no names, no ids, so it can't see a single NPC and falls back to the game's nearest
   enemy).
+- **Dungeons (1.5.10, from the user's Blackrock Depths log):** dungeons hide the mobs from addons like Alterac
+  Valley does (no ids, no names, no distance), so TargetKit sees none of them and TK Pickpocket runs on the game's own
+  targeting: the nearest enemy in front of you, then Sap and Pick Pocket. That worked: Pick Pocket went off 177 times
+  in 189 presses. What TargetKit can't do there: pick the closest humanoid, skip non-humanoids, or remember whom you
+  robbed (7 presses met a mob robbed already). Your mouseover still comes first, so hovering a mob picks it. The log
+  now says "a unit the game hides" for such a mob (until 1.5.9 it said "none", as if there were no target), names your
+  soft target when a cast went there, and a press that saw nobody says how many units the game hid.
 - **TK Pickpocket walking past a group (1.4.7):** a press goes to the one next to you, never the one you left behind.
   Your target, if it can be robbed and is in Sap range, is the one; else the closest one you can rob, by name. The
   "finish the missing half" rule (Sap or Pick Pocket was still on cooldown) only holds while that mob is still in
