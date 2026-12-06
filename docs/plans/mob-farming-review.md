@@ -146,6 +146,11 @@ your share, so an hour of them would flood it (point 4).
   Plague Ravager 6 in 60 (10.0%) vs 61 in 623 (9.8%); Toxic Horror 85 in 617 (13.8%) vs 592 in 4,023 (14.7%). So the
   bigger, newer sample is ignored: Plague Monstrosity is probably overrated and Blighted Horror underrated. Worth
   changing so the larger sample wins per item (the user decides).
+  **Done the same day (the user: "Yes, fix it here"):** per drop, the page with more kills wins (project log,
+  Decisions 2026-12-06). Steady gold an hour now: Toxic Horror 68g 9s, Black Slayer 63g 18s, Blighted Horror 55g 50s
+  (was 34g 18s), Plague Ravager 46g 7s, Dust Stormer 45g 86s, Plague Monstrosity 44g 10s (was 63g 75s), Blighted
+  Surge 42g 51s (was 27g 98s), Ashmane Boar 35g 94s; Dark Caster (51g 88s) and Watery Invader (51g 56s) rest on small
+  samples and stay out of Top picks.
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath

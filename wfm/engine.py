@@ -1400,9 +1400,12 @@ class Engine:
                                              facts.get('health'), level)
             value_of = lambda i: self.loot_worth(i, best_use, per_kill.get(i) or skin_items.get(i, 0), pace)
             from_everloot = m.get('everloot_items') or set()
+            # with the mob's own page read, a drop whose item page has more kills of this mob takes its rate from there
+            from_item_pages = m.get('from_item_pages') or set()
             drops = sorted(({'item_id': i, 'name': self.name(i), 'per_kill': round(c, 4), 'value': value_of(i),
                              'count': m['counts'][i][0], 'looted': m['counts'][i][1],
-                             'source': 'Everloot' if i in from_everloot else 'Wowhead Forever'}
+                             'source': 'Everloot' if i in from_everloot else 'Wowhead Forever',
+                             'item_page': i in from_item_pages}
                             for i, c in m['items'].items()),
                            key=lambda d: -d['per_kill'] * d['value'])
             for d in drops:

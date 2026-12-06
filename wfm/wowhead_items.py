@@ -294,10 +294,30 @@ def _add(out: dict, sid: int, item: int, r: dict, info: dict, read: str) -> None
     s['read'] = min(s['read'], read)                 # the oldest page behind this source
 
 
+def _bigger_samples(s: dict, old: dict, capped: bool) -> None:
+    """A source's own page against the item pages' rows about it: per item, the bigger sample wins (2026-12-06, the
+    user: "Yes, fix it here"). The pages are read on different days: Plague Monstrosity's own page (2026-11-27) had
+    12 Essences of Water in 75 kills, the Essence of Water page (2026-12-06) 43 in 398, and the own page used to win
+    whatever its size. An item only the item pages list is added when their sample is the bigger one, or when the own
+    page's tab was cut at MAX_ROWS (it may just not show that far); else the own page's bigger sample, which never saw
+    it, stands. s['from_item_pages']: the items taken from item pages."""
+    taken = set()
+    for item, (count, outof) in (old.get('counts') or {}).items():
+        mine = s['counts'].get(item)
+        if (mine and outof > mine[1]) or (not mine and (outof > s['looted'] or capped)):
+            s['items'][item] = old['items'][item]
+            s['counts'][item] = (count, outof)
+            taken.add(item)
+    if taken:
+        s['looted'] = max(s['looted'], max(s['counts'][i][1] for i in taken))
+        s['read'] = min(s['read'], old.get('read') or s['read'])
+    s['from_item_pages'] = taken
+
+
 def _sources(data: dict, item_tabs: tuple[str, ...] | None, kind: str, own_section: str,
              own_tabs: tuple[str, ...]) -> dict[int, dict]:
     """source id -> what it gives per loot, from item pages' tabs of this kind, then the source's own page (complete:
-    it replaces what the item pages said)."""
+    every item it gives), each item's rate from whichever page has more loots of the source (_bigger_samples)."""
     out: dict[int, dict] = {}
     for iid, page in ((data or {}).get('items') or {}).items():
         for tid, tab in (page.get('tabs') or {}).items():
@@ -320,6 +340,7 @@ def _sources(data: dict, item_tabs: tuple[str, ...] | None, kind: str, own_secti
                     _add(out, sid, r['id'], r, info, page.get('read', ''))
         if sid in out:
             out[sid]['complete'] = True
+            _bigger_samples(out[sid], old, any(len(t['rows']) >= MAX_ROWS for t in tabs))
     for s in out.values():
         s['small_sample'] = s['looted'] < SOLID
     return out

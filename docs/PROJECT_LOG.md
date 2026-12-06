@@ -24,6 +24,16 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-06 Per drop, the Wowhead page with more kills wins (the user: "Yes, fix it here").** A mob's (or node's)
+  own page used to replace everything the item pages said about it, whatever the sample. The pages are read on
+  different days, so an item page read later can count far more kills: Plague Monstrosity's own page (2026-11-27)
+  had 12 Essences of Water in 75 kills (16%), the Essence of Water page (2026-12-06) 43 in 398 (10.8%). Now
+  `wowhead_items._bigger_samples` takes each item's rate from whichever page has more loots of that source. A drop
+  only the item pages list is added when their sample is the bigger one, or when the source's page was cut at
+  `MAX_ROWS` (60 rows); else the own page's bigger sample, which never saw it, stands. The row's details mark such a
+  drop "item page" and say why. Considered and not done: pooling the two samples (they overlap: both count the same
+  Wowhead loot records, at different times, so adding them would count kills twice).
+
 - **2026-11-29 The plan shows plain gains; "how sure" only orders the steps (the user: "expected profit should be the
   value of the min buyout, right? why this x % confidence compute? doesnt really make sense", then "Yes, change it").**
   "How sure" is a product of doubt weights from a row's notes (crowded x0.7, sells for less x0.6...), not a chance of
@@ -1065,6 +1075,19 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-06** (fourth part) Per drop, the page with more kills wins (Decisions). `wowhead_items._bigger_samples`
+  (mob drops and node yields), `from_item_pages`; engine drop rows `item_page`; the mob row's details mark those drops
+  "item page" with a hover and a sentence under the table; "How this is worked out" for mob farming and nodes. On the
+  real data 15 of the 24 mobs with their own page take at least one rate from a bigger item page; no node does. Steady
+  gold an hour: Plague Monstrosity 63g 75s -> 44g 10s, Blighted Horror 34g 18s -> 55g 50s, Blighted Surge 27g 98s ->
+  42g 51s, Toxic Horror 63g 91s -> 68g 9s, Greater Obsidian Elemental 26g 44s -> 23g 35s, Plague Ravager 46g 91s ->
+  46g 7s; 15 rows changed in all, none added or removed. Top three now: Toxic Horror 68g 9s, Black Slayer 63g 18s,
+  Blighted Horror 55g 50s. Tests: 3 new (the bigger sample wins; the own page wins when bigger and an item it never
+  saw stays out; a cut page keeps the item page's drop); 498 pass, with TargetKit 1.5.11's. Checked in the
+  browser on the user's running app (it serves the page files from disk): the new page code loads without errors, and
+  a Plague Monstrosity row drawn with a drop marked shows the "item page" label and the sentence. The numbers need
+  the user's app restarted (start.bat): it was started at 15:05, before this change.
 
 - **2026-12-06** (second part) TargetKit 1.5.11 (the user: "i am looking for black slayers but when spamming the find
   macro I get other targets as well, like Felbeasts"). The log (Verified facts, 2026-12-06): every off-list target

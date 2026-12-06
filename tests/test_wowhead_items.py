@@ -111,6 +111,44 @@ class TableTests(unittest.TestCase):
         self.assertEqual(vein['looted'], 300)
         self.assertEqual(wi.covered_by_objects(data), {ORE, GEM})
 
+    def test_per_item_the_bigger_sample_wins_over_the_mobs_own_page(self):
+        """2026-12-06: Plague Monstrosity's own page (12 Essences of Water in 75 kills) beat the Essence of Water page
+        read later (43 in 398) only because it was the mob's page."""
+        ESSENCE, GREY = 7080, 4865
+        data, _, _ = wi.merge(self.data, {
+            str(ESSENCE): page('Essence of Water', {'dropped-by': {'kind': 'npc', 'rows': [
+                row(MOB_A, 43, 398, name='Mob A', location=[33])]}}, read='2026-12-06'),
+            f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'rows': [
+                row(ESSENCE, 12, 75), row(GREY, 30, 75)]}}, read='2026-11-27')})
+        mob = wi.mob_drops(data)[MOB_A]
+        self.assertTrue(mob['complete'])
+        self.assertAlmostEqual(mob['items'][ESSENCE], 43 / 398)        # the item page: 398 kills beat 75
+        self.assertEqual(mob['counts'][ESSENCE], (43, 398))
+        self.assertAlmostEqual(mob['items'][GREY], 30 / 75)            # only on the mob's page: kept
+        # Mageweave Cloth's page: 30 in 100 kills, more than the mob page's 75 that never saw it: added
+        self.assertAlmostEqual(mob['items'][CLOTH], 0.375)
+        self.assertEqual(mob['from_item_pages'], {ESSENCE, CLOTH})
+        self.assertEqual((mob['looted'], mob['small_sample'], mob['read']), (398, False, '2026-11-14'))
+
+    def test_the_mobs_own_page_wins_when_its_sample_is_bigger(self):
+        ESSENCE = 7080
+        data, _, _ = wi.merge(self.data, {
+            str(ESSENCE): page('Essence of Water', {'dropped-by': {'kind': 'npc', 'rows': [
+                row(MOB_A, 17, 129, name='Mob A')]}}),
+            f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'rows': [row(ESSENCE, 85, 617)]}})})
+        mob = wi.mob_drops(data)[MOB_A]
+        self.assertAlmostEqual(mob['items'][ESSENCE], 85 / 617)
+        # Mageweave Cloth: the item page saw it in 100 kills, the mob's own page in 617 kills never did: left out
+        self.assertNotIn(CLOTH, mob['items'])
+        self.assertEqual((mob['from_item_pages'], mob['looted']), (set(), 617))
+
+    def test_a_drop_the_mobs_cut_page_may_not_show_is_kept_from_the_item_page(self):
+        many = [row(30000 + i, 100 - i, 617) for i in range(wi.MAX_ROWS)]   # the tab keeps MAX_ROWS rows at most
+        data, _, _ = wi.merge(self.data, {f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'rows': many}})})
+        mob = wi.mob_drops(data)[MOB_A]
+        self.assertAlmostEqual(mob['items'][CLOTH], 0.375)             # 100 kills < 617, but the page was cut
+        self.assertEqual(mob['from_item_pages'], {CLOTH})
+
     def test_skinning_rows_join_the_skinning_snapshot(self):
         data, _, _ = wi.merge({}, {str(HIDE): page('Heavy Hide', {'skinned-from': {'kind': 'npc', 'rows': [
             row(MOB_A, 20, 400, name='Mob A', minlevel=30, maxlevel=31, location=[400])]}})})
