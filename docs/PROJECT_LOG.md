@@ -1086,8 +1086,10 @@ moved into `forever-data-next.md`.
   Blighted Horror 55g 50s. Tests: 3 new (the bigger sample wins; the own page wins when bigger and an item it never
   saw stays out; a cut page keeps the item page's drop); 498 pass, with TargetKit 1.5.11's. Checked in the
   browser on the user's running app (it serves the page files from disk): the new page code loads without errors, and
-  a Plague Monstrosity row drawn with a drop marked shows the "item page" label and the sentence. The numbers need
-  the user's app restarted (start.bat): it was started at 15:05, before this change.
+  a Plague Monstrosity row drawn with a drop marked shows the "item page" label and the sentence. Then, at the user's
+  word ("Yes, restart it"), the user's copy (started with start.bat at 15:05, before the change) was stopped by PID
+  and start.bat run again in its own window; the Mob farming table shows the new order and Plague Monstrosity's
+  details show Essence of Water "item page", 43 of 398.
 
 - **2026-12-06** (second part) TargetKit 1.5.11 (the user: "i am looking for black slayers but when spamming the find
   macro I get other targets as well, like Felbeasts"). The log (Verified facts, 2026-12-06): every off-list target
