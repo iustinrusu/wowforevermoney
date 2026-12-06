@@ -44,6 +44,19 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   the market limit and its kill speed, minus what Forever data shows; rare and named mobs (under 5 spawn points in
   QuestieDB) left out. An item without Forever source data: your share of the region's trade in it a day; items only
   dungeon mobs drop are left for the Dungeons view (C4). Read it from the top, skip pages read in the last month.
+- Session 11 (2026-12-06, the user: "Yes, start it"): 20 pages, 2 minutes apart, no block. The 14 material pages
+  first read on 2026-11-14, now with samples 10-50 times bigger (Essence of Water: Toxic Horror 592 of 4,023 kills, was
+  17 of 129; Runecloth: 120 Forever mobs): items 7080 7082 7076 7078 7068 7067 12803 14047 14256 14227 12804 20520
+  18512 12207. One pool, object 180655 Floating Debris: still no Contains tab (A3 stays paused). Then the reading
+  queue's top 5: items 18401 Nostro's Compendium (no Forever chest data yet), 18357 Codex of Defense, 13493 Recipe:
+  Greater Arcane Elixir, 9206 Elixir of Greater Strength, 13467 Icecap. The tab's storage had lost the reader again:
+  set up from `tools/wowhead_reader.js` (SHA-256 matched the file) and `wfm_go3` written again (waits until 2 minutes
+  since the last page, at most 40 s, else throws). Batch saved with `tools/receive_batch.py` (28,917 characters,
+  SHA-256 d79ef98a... matched the tab's), kept in the tab as `wfm_pages_saved_011`; `wfm_pages` NOT cleared (clear it
+  before the next session's first page). Pages: 183 items, 5 objects, 41 npcs. Coverage: traded materials with Forever
+  data for every way 108 -> 112 of 343, looted items 153 -> 158, dropped by mobs 107 -> 110. Mob rows 1,293 -> 1,359,
+  with a gold an hour 717 -> 750. Results: `docs/plans/mob-farming-review.md`. Next: the queue from the top (Glowstar
+  Rod, Warlord's Axe, ... and the Plaguebats), one pool page.
 - Session 10 (2026-11-28, the user: more mob farming entries, consistent farms like Essence of Water, then a 100g an
   hour target): 20 pages, 2 minutes apart, no block, picked by hand for steady drops that sell (not from the queue):
   items 8394 8392 8393 20404 10593 4337 4589 8146 7972 19933 10285 5117 10286 8391, npcs 9878 9879 6520 6521 7032 5982.

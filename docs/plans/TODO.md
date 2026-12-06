@@ -96,8 +96,10 @@ C1. [ ] (in progress: the top 100 and the 4 skinning items done 2026-11-20; 2 mi
        now saved exactly with `tools/receive_batch.py`.
        2026-11-28, session 10: 20 pages picked for steady mob drops that sell (Blasted Lands quest drops, silks,
        Encrypted Twilight Text, 6 elemental and beast mobs' own pages).
-       Next: re-read the 2026-11-14 material pages (tiny samples then: Essence of Water lists 2 mobs), then the reading
-       queue from the top, and one pool page to see whether Wowhead records pools yet; see the plan's Progress section)
+       2026-12-06, session 11: the 14 material pages of 2026-11-14 re-read (samples 10-50x bigger), Floating Debris
+       (still no pool loot), the queue's top 5.
+       Next: the reading queue from the top, and one pool page to see whether Wowhead records pools yet; see the
+       plan's Progress section)
        **Forever source data for every material** (fixes "some skins not counted", pool loot, mob drops, node
        yields; the user's top priority for data accuracy, 2026-11-14): `docs/plans/material-coverage.md`. Work in the
        order at the top of that file: other Forever data sources, the item-page data format, 5 top pages a session

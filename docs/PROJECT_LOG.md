@@ -1059,6 +1059,15 @@ moved into `forever-data-next.md`.
 
 ## Change log
 
+- **2026-12-06** (second part) Wowhead reading session 11 (to-do C1; the user: "Yes, start it"). 20 pages, 2 minutes
+  apart, no block: the 14 material pages of 2026-11-14 again (samples now 10-50x bigger), the Floating Debris pool
+  (still no Forever pool loot: A3 stays paused), the reading queue's top 5. Details and ids:
+  `docs/plans/material-coverage.md` (session 11). Coverage: traded materials with Forever data for every way 108 -> 112
+  of 343, looted items 153 -> 158; mob rows 1,293 -> 1,359, with a gold an hour 717 -> 750. Bigger samples cut Rock
+  Stalker 28g 88s -> 13g 43s an hour and Blazing Invader 29g 98s -> 20g 76s; Dust Stormer rose to 45g 86s (511 kills);
+  Watery Invader's new 51g 56s rests on 15 kills (small sample, out of Top picks). Results and a second-guess (a mob's
+  own page beats a bigger item-page sample): `docs/plans/mob-farming-review.md`. No code changed; no downloads.
+
 - **2026-12-06** The 5 Dec patch and TargetKit 1.5.10 (the user: "Patch, then Pickpocket").
   - Patch: the app hadn't run since 29 Nov. On start it downloaded build 1.60.1.71309's game tables from wago.tools
     (17 CSVs, about 13 MB, same as every build) and inferred the hotfix cache layout for it. The two builds' tables

@@ -132,6 +132,20 @@ your share, so an hour of them would flood it (point 4).
   brains, lungs and pincers), or skinning on top where the mob can be skinned. The market limit caps the essences (your
   share of 110 Essences of Water a day in the region), so two essence farms in one day share it. Second-guessing:
   Plague Monstrosity, Plague Ravager and Blighted Horror rest on 60-75 kills.
+- **2026-12-06 Bigger samples (reading session 11: the 14 Nov material pages again).** The essence and cloth pages now
+  carry 10-50 times the kills, and some farms came down to earth: Rock Stalker 28g 88s -> 13g 43s an hour (Ironweb
+  Spider Silk 366 in 2,695 kills, was 1,075), Desert Rumbler 19g 28s -> 9g 98s, Blazing Invader 29g 98s -> 20g 76s,
+  Legashi Satyr 12g 15s -> 7g 78s. Up: Dust Stormer, Silithus, 20g 50s -> 45g 86s (Essence of Air 121 in 511 kills,
+  about 15 an hour), Timberweb Recluse 0g 77s -> 10g 75s, Withered Protector 2g 60s -> 9g 21s. New rows: Watery
+  Invader, Winterspring, 51g 56s, but from 2 Essences of Water in 15 kills (marked small sample: out of Top picks),
+  Desert Rager 13g, Felguard Sentry 9g 75s and Felwood's named demons. The top three are unchanged: Toxic Horror
+  63g 91s, Plague Monstrosity 63g 75s, Black Slayer 63g 17s.
+  Second-guessing: a mob's own page replaces what item pages say about it, whatever the sample. Essence of Water per
+  kill, own page (read 2026-11-27) vs today's Essence of Water page: Plague Monstrosity 12 in 75 (16.0%) vs 43 in 398
+  (10.8%); Blighted Horror 5 in 64 (7.8%) vs 53 in 399 (13.3%); Blighted Surge 3 in 59 (5.1%) vs 54 in 639 (8.5%);
+  Plague Ravager 6 in 60 (10.0%) vs 61 in 623 (9.8%); Toxic Horror 85 in 617 (13.8%) vs 592 in 4,023 (14.7%). So the
+  bigger, newer sample is ignored: Plague Monstrosity is probably overrated and Blighted Horror underrated. Worth
+  changing so the larger sample wins per item (the user decides).
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath
