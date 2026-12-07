@@ -1170,6 +1170,15 @@ moved into `forever-data-next.md`.
   518 pass. `tools/screenshots.py check`: 26 views, no problems, run against a test copy of the app on port 8791 with
   a copy of `data/` (nothing written into WoW); the Teldrassil row and its details checked in the browser pane, wide
   and 375 px (no sideways scroll, no console errors).
+  Then, on top of main's alt planner: the Professions tab took Mining's best Forever-backed spot, now the amber, so
+  it said "Up to 1g 15s an hour" and ranked Mining last (it was 4th, by 58g an hour of Classic yields in Mount Hyjal).
+  `advisor.gathering` now also returns `best`: the Forever-backed spot, unless a spot by Classic yields (labelled)
+  earns more; the verdict, the ranking (`full_value`) and the "At full skill" cell use it and name the Forever-backed
+  one too ("backed by Forever data so far: 1g 15s an hour (Mine in Teldrassil ...)"); Mining is 4th again. Not
+  changed: the alt planner counts only Forever-backed spots (its rule), so an alt with Mining 1 now adds 8g 9s a week
+  (the amber at 7 hours) where Mining showed Classic yields, not counted; it no longer shows the 58g Classic spot.
+  Tests: 2 more in `tests/test_advisor.py`; 547 pass with main's alt planner; `tools/screenshots.py check` again 26
+  views, no problems; the Mining row checked wide and at 375 px.
 
 - **2026-12-07** Alt planner (strategy item 7; Decisions). On the real data (four Horde characters: the main with
   Leatherworking 300 and Skinning 300, alts with Alchemy 150 + Herbalism 6, Mining 1, Enchanting 42): none of them has

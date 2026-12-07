@@ -33,7 +33,12 @@ def gathering(prof: str, opps: list, have: bool) -> dict:
     now = [o for o in forever if o.doable] if have else []
     full = [o for o in forever if not str(o.needs or '').startswith('level')]
     classic_full = [o for o in rows if CLASSIC & set(o.flags) and not str(o.needs or '').startswith('level')]
-    return {'now': _gather_row(now), 'full': _gather_row(full), 'classic_full': _gather_row(classic_full)}
+    full, classic_full = _gather_row(full), _gather_row(classic_full)
+    # what the profession earns at full skill: its best Forever-backed spot, unless a spot by WoW Classic yields (labelled)
+    # earns more. Forever data may so far back only a low-skill spot (2026-12-07: Mining's only one is the amber in
+    # Teldrassil, 1g 15s an hour, against 58g by Classic yields in Mount Hyjal): "up to 1g 15s" would undersell it
+    best = classic_full if classic_full and (not full or classic_full['gph'] > full['gph']) else full
+    return {'now': _gather_row(now), 'full': full, 'classic_full': classic_full, 'best': best}
 
 
 def one_per_cooldown(ranked: list) -> list:
@@ -74,13 +79,14 @@ def verdict(r: dict) -> str:
     """One plain sentence per profession."""
     from .pricing import fmt_money
     if r['kind'] == 'gathering':
-        now, full, cf = r['gather']['now'], r['gather']['full'], r['gather']['classic_full']
-        best = full or cf
+        now, full, best = r['gather']['now'], r['gather']['full'], r['gather']['best']
         if not best:
             return 'No spot with enough data yet.'
-        tail = ' (by WoW Classic yields: not confirmed for Forever)' if not full else ''
+        said = r['have'] and now and full and now['key'] == full['key']        # "... an hour now" names it already
+        tail = '' if best is full else ' (by WoW Classic yields: not confirmed for Forever)' + (
+            f"; backed by Forever data so far: {fmt_money(full['gph'])} an hour ({full['title']})" if full and not said else '')
         if r['have']:
-            if now and full and now['gph'] >= full['gph']:
+            if now and now['gph'] >= best['gph']:
                 return f"You have it: {fmt_money(now['gph'])} an hour from its best spot; more skill adds nothing."
             return (f"You have it: {fmt_money(now['gph'])} an hour now" if now else 'You have it, but no spot you can do '
                     'today has enough Forever data') + f"; up to {fmt_money(best['gph'])} an hour with more skill{tail}."
@@ -110,7 +116,7 @@ def build(engine, opps: list, profs: dict, known: set | None = None) -> dict:
             r.update(kind='gathering', gather=gathering(prof, opps, have))
             g = r['gather']
             r['now_value'] = (g['now'] or {}).get('gph', 0)
-            r['full_value'] = ((g['full'] or g['classic_full']) or {}).get('gph', 0)
+            r['full_value'] = (g['best'] or {}).get('gph', 0)
         else:
             r.update(kind='crafting', craft=crafting(prof, opps))
             if prof != 'Enchanting':        # enchantments make no item: not in the recipe tables, no path

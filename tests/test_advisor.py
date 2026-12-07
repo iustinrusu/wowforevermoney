@@ -55,6 +55,33 @@ class AdvisorTests(unittest.TestCase):
         self.assertEqual(m['gather']['classic_full']['gph'], 300000)
         self.assertIn('WoW Classic', m['verdict'])
 
+    def test_a_low_forever_spot_does_not_hide_a_better_classic_one(self):
+        # 2026-12-07: Mining's only Forever-backed spot is the amber in Teldrassil (skill 1); thorium has Classic yields
+        opps = OPPS + [row('mine_spot', 'Mine in Teldrassil', gph=11560, prof='Mining', doable=False, needs='Learn Mining')]
+        out = advisor.build(FakeEngine(), opps, {'Skinning': 200, 'Leatherworking': 150})
+        m = {r['profession']: r for r in out['rows']}['Mining']
+        self.assertEqual(m['gather']['full']['gph'], 11560)
+        self.assertEqual(m['gather']['best']['gph'], 300000)          # the Classic one, labelled
+        self.assertEqual(m['full_value'], 300000)                    # ranked as before the amber row came
+        self.assertEqual(m['verdict'], 'Up to 30g 0s 0c an hour once learned and levelled (it levels as you gather) '
+                                       '(by WoW Classic yields: not confirmed for Forever); backed by Forever data so '
+                                       'far: 1g 15s 60c an hour (Mine in Teldrassil).')
+        self.assertEqual([r['profession'] for r in out['rows']], self.order)
+        # a Forever spot that earns more than the Classic one wins, with no Classic label
+        opps = OPPS + [row('mine_spot', 'Mine in Hyjal', gph=400000, prof='Mining', doable=False, needs='Learn Mining')]
+        m = {r['profession']: r for r in advisor.build(FakeEngine(), opps, {})['rows']}['Mining']
+        self.assertEqual((m['gather']['best']['title'], m['full_value']), ('Mine in Hyjal', 400000))
+        self.assertNotIn('Classic', m['verdict'])
+
+    def test_more_skill_by_classic_yields_is_not_same_as_now(self):
+        opps = [row('mine_spot', 'Mine in Teldrassil', gph=11560, prof='Mining'),
+                row('mine_spot', 'Mine in Hyjal', gph=300000, prof='Mining', doable=False, needs='Mining 275 (you have 50)',
+                    flags=['classic_yields'])]
+        m = {r['profession']: r for r in advisor.build(FakeEngine(), opps, {'Mining': 50})['rows']}['Mining']
+        self.assertEqual(m['now_value'], 11560)
+        self.assertEqual(m['verdict'], 'You have it: 1g 15s 60c an hour now; up to 30g 0s 0c an hour with more skill '
+                                       '(by WoW Classic yields: not confirmed for Forever).')
+
     def test_crafting_now_and_at_300_and_the_levelling_cost(self):
         lw = self.rows['Leatherworking']['craft']
         self.assertEqual(lw['now_daily'], 4000)                  # A + B; the hard-to-sell craft never counts

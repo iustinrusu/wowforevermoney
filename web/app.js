@@ -915,9 +915,11 @@ const VIEWS = {
     const d = await api('/api/professions');
     const val = (r, which) => {
       if (r.kind === 'gathering') {
-        const g = which === 'now' ? r.gather.now : (r.gather.full || r.gather.classic_full);
+        const g = which === 'now' ? r.gather.now : (r.gather.best || r.gather.full || r.gather.classic_full);
         if (!g) return '<span class="pill">–</span>';
-        return `<span class="amt">${money(g.gph)}<span class="pill"> an hour</span></span><div class="hint">${esc(g.title)}${g.classic ? ' <span class="flag" title="Some of what a node gives comes from WoW Classic loot tables: not confirmed for Forever">Classic yields</span>' : ''}</div>`;
+        // at full skill by Classic yields, while Forever data backs only a spot that earns less: name that one too
+        const fv = which !== 'now' && g.classic && r.gather.full;
+        return `<span class="amt">${money(g.gph)}<span class="pill"> an hour</span></span><div class="hint">${esc(g.title)}${g.classic ? ' <span class="flag" title="Some of what a node gives comes from WoW Classic loot tables: not confirmed for Forever">Classic yields</span>' : ''}${fv ? `<br><span title="The best spot whose yields all come from Wowhead Forever counts earns less, often because Forever data so far covers only low-skill nodes">Backed by Forever data so far: ${esc(moneyText(fv.gph))} an hour (${esc(fv.title)})</span>` : ''}</div>`;
       }
       const c = which === 'now' ? r.craft.now : r.craft.full, total = which === 'now' ? r.craft.now_daily : r.craft.full_daily;
       if (!c.length) return '<span class="pill">–</span>';
@@ -926,7 +928,7 @@ const VIEWS = {
     };
     // at full skill the same as now (you are at or near 300): say so instead of repeating the numbers
     const sameAsNow = (r) => r.have && (r.kind === 'gathering'
-      ? (r.gather.now && r.gather.full && r.gather.now.gph >= r.gather.full.gph)
+      ? (r.gather.now && r.gather.best && r.gather.now.gph >= r.gather.best.gph)
       : (r.craft.now.length && r.craft.now_daily >= r.craft.full_daily));
     const full = (r) => sameAsNow(r) ? '<span class="pill" title="Your skill already reaches its best: more skill adds nothing">same as now</span>' : val(r, 'full');
     const cost = (r) => r.kind === 'gathering' ? '<span class="pill" title="A gathering profession rises as you gather: no gold">levels as you gather</span>'
