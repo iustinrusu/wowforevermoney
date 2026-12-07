@@ -24,6 +24,21 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 TSM's disenchant table replaces ForeverRecipes' as the fallback (the user, told that TSM's Forever section
+  is nearly its Classic one: "Tsm").** For an item whose Wowhead Forever page has no Disenchanting counts, the value
+  comes from `TradeSkillMaster/LibTSMData/Destroy/Disenchant.lua`, its `DATA.Forever` section, read from the user's TSM
+  install (never copied: TSM's files are All Rights Reserved) and re-read when TSM updates (`wfm/tsmdestroy.py`, world
+  loader `tsmdestroy`). TSM's own rules: per material the first row matching class, quality and item level; green to
+  epic armour and weapons; its NonDisenchantable list. Labelled "TSM estimate", flag `tsm_disenchant`, kept out of Top
+  picks, the plan and the alt planner like the Classic table (it is an estimate: the Forever section is TSM's Vanilla one
+  plus a few rows for blue items of item level 5-19). ForeverRecipes' table stays only for when TSM's is missing. What
+  changes on the real data: TSM values 10,293 green+ weapons and armour (ForeverRecipes 8,767); the 31 "craft and
+  disenchant it" rows are the same rows, mostly the same values, but epics above item level 60 gain about 10g each:
+  both tables say 1-2 Nexus Crystals, ForeverRecipes counts 1.5 on average, TSM 1.67 (TSM's amountOfMats), at 64g a
+  crystal. Neither is Forever data; the Nexus Crystal's own Wowhead Forever page ("Disenchanted from") would settle it
+  for many epics at once (a reading-queue suggestion). Not done: the shirt and tabard rule (the item tables the app
+  reads don't say which slot an item goes in; such items are rarely green or better).
+
 - **2026-12-07 Disenchanting uses Wowhead Forever counts where an item's page has them (the user: "Yes, use them",
   checklist B15).** Item pages read by hand carry a Disenchanting tab: what players got from each disenchant in
   Forever. `Engine.disenchant` takes those counts first (`wowhead_items.disenchants`; marked "Wowhead Forever" and
@@ -1171,6 +1186,23 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** (fourth part) Disenchanting falls back to TSM's table (Decisions). `wfm/tsmdestroy.py` (parse the Forever
+  section and the exceptions list, `materials` as TSM matches rows), `World._load_tsm_destroy` (Data health source
+  "TSM disenchant table (Forever section)": 104 rows for 24 materials, 196 exceptions), `Engine.disenchant`
+  (`source_kind` forever / tsm / classic), flag `tsm_disenchant` (out of Top picks, plan, alt planner; doubt 0.6),
+  levelling `de_source` (the Back column says Forever, TSM or Classic), My bags says "TSM estimate", Data health
+  "Disenchanting: estimate tables vs Forever counts" (Forever, TSM and Classic side by side; the verdict about TSM's):
+  Glowstar Rod 5g 34s by Forever counts, 4g 67s TSM, 4g 72s Classic (pass); page: the "TSM estimate" pill, its hover
+  and sentence, the flag label, the levelling checkbox text; README, item interactions, valuation and alt planner
+  wording. Tests: 5 new (`tests/test_tsmdestroy.py`: only the Forever section, TSM's first matching row, loading from
+  the AddOns folder; TSM before ForeverRecipes; TSM's rules for what can't be disenchanted); 558 pass.
+  Also fixed: a redraw still loading when you switch tabs (a live update after TSM's data changed: recomputes took
+  40-68 s) finished last, drew the old tab's content under the new tab and wired the wrong controls
+  (`tools/screenshots.py check` showed "Cannot set properties of null" in wireView on a different tab each run while
+  TSM data arrived). `render` now draws only the latest call (`RENDER_SEQ`). Checked in the browser pane: a slow Data
+  health redraw, then Settings: Settings stays, no errors (the same test threw before). `tools/screenshots.py check
+  --no-shots`: 26 views, no problems, twice. Greenweave Mantle's details show "TSM estimate", about 16s 56c each.
 
 - **2026-12-07** (third part) Disenchanting from Wowhead Forever counts (Decisions; checklist B15 done).
   `wowhead_items.disenchants`, `Engine.disenchant` (Forever first: `forever`, `times`, `small_sample`, per material

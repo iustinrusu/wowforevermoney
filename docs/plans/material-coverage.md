@@ -59,7 +59,10 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   Hyjal Stag 12g 76s (new), Chillwind Chimaera and Cold Eye Basilisk (small). Found: the world-drop weapon pages carry
   a Forever **Disenchanting** tab (Glowstar Rod disenchanted 59 times: Greater Eternal Essence 46, Illusion Dust 12,
   Large Brilliant Shard 1); 21 read items have one, saved but not used yet (checklist B15). Next: the queue from the top
-  (Colossal Great Axe, Sky Shadow, Frost Shock and You, Ankh of Life, ...), one pool page.
+  (Colossal Great Axe, Sky Shadow, Frost Shock and You, Ankh of Life, ...), one pool page. Worth adding (2026-12-07):
+  the enchanting materials' own pages, starting with Nexus Crystal (20725): their "Disenchanted from" tabs give
+  Forever disenchant rates for many items at once (TSM and the Classic table disagree on epics: 1.67 vs 1.5
+  crystals); the reader keeps such tabs but the app doesn't use them yet.
 - Session 11 (2026-12-06, the user: "Yes, start it"): 20 pages, 2 minutes apart, no block. The 14 material pages
   first read on 2026-11-14, now with samples 10-50 times bigger (Essence of Water: Toxic Horror 592 of 4,023 kills, was
   17 of 129; Runecloth: 120 Forever mobs): items 7080 7082 7076 7078 7068 7067 12803 14047 14256 14227 12804 20520

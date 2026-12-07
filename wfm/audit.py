@@ -5,7 +5,7 @@ Run on every recompute (shown on the Data health page) and from the command line
 """
 from __future__ import annotations
 
-from . import coverage, everloot, foreverrecipes, gatherlite, interactions, wowhead_items
+from . import coverage, everloot, foreverrecipes, gatherlite, interactions, tsmdestroy, wowhead_items
 from .engine import PROFESSIONS
 
 
@@ -28,15 +28,19 @@ DE_AGREE = 0.25          # a disenchant's worth by the Classic table within 25% 
 
 
 def disenchant_check(world, engine) -> dict | None:
-    """ForeverRecipes' WoW Classic disenchant table against Wowhead Forever's disenchant counts, item by item, at
-    today's prices (checklist B15, the user: "Yes, use them", 2026-12-07). The app uses the Forever counts wherever an
-    item's page has them; this says how far the Classic table is off on those items, so the rest can be judged. Only
-    items with SOLID+ disenchants are compared; fewer are listed apart."""
+    """The estimate tables against Wowhead Forever's disenchant counts, item by item, at today's prices (checklist
+    B15, the user: "Yes, use them", then "Tsm", 2026-12-07). The app uses the Forever counts wherever an item's page
+    has them, TSM's table (its Forever section) for the rest, and ForeverRecipes' WoW Classic table only when TSM's is
+    missing; this says how far the tables are off where the counts exist, so the rest can be judged. Only items with
+    SOLID+ disenchants are compared; fewer are listed apart. The verdict is about TSM's table (the one in use)."""
     from .pricing import fmt_money
     fr, gd = getattr(world, 'forever_recipes', None), world.gamedata
+    td = getattr(world, 'tsm_disenchant', None)
     forever = engine.forever_disenchants() if hasattr(engine, 'forever_disenchants') else {}
     if not forever:
         return None
+    worth = lambda per: sum(q * engine.sell_value(mid)[0] for mid, q in per.items())
+    mats = lambda per: ', '.join(f'{engine.name(m)} {q:.2f}' for m, q in sorted(per.items(), key=lambda x: -x[1])[:3])
     rows, few, apart = [], 0, 0
     for iid, f in sorted(forever.items(), key=lambda kv: -kv[1]['times']):
         it = gd.items.get(iid)
@@ -45,30 +49,30 @@ def disenchant_check(world, engine) -> dict | None:
         if f['small_sample']:
             few += 1
             continue
+        tsm = {m: per for m, _, _, _, per in tsmdestroy.materials(td, iid, it.class_id, it.quality, it.item_level)}
         pid, _ = foreverrecipes.disenchant_profile(fr, iid, it.class_id, it.subclass_id, it.quality, it.item_level)
-        table = {mid: chance * (lo + hi) / 2 for mid, chance, lo, hi in foreverrecipes.disenchant_materials(fr, pid)}
-        worth = lambda per: sum(q * engine.sell_value(mid)[0] for mid, q in per.items())
-        fv, cv = worth(f['items']), worth(table)
-        mats = lambda per: ', '.join(f'{engine.name(m)} {q:.2f}' for m, q in sorted(per.items(), key=lambda x: -x[1])[:3])
-        if not table:
+        classic = {mid: chance * (lo + hi) / 2 for mid, chance, lo, hi in foreverrecipes.disenchant_materials(fr, pid)}
+        used = tsm if td else classic                       # the estimate the app uses for items without counts
+        fv, uv = worth(f['items']), worth(used)
+        off = abs(uv - fv) / fv if fv else (0 if not uv else 9.99)
+        if not used or off > DE_AGREE:
             apart += 1
-            rows.append((1e9, f"{it.name} ({f['times']} disenchants): Forever {fmt_money(fv)} a disenchant "
-                              f"({mats(f['items'])}); the Classic table has no entry for it"))
-            continue
-        off = abs(cv - fv) / fv if fv else (0 if not cv else 1e9)
-        if off > DE_AGREE:
-            apart += 1
-        rows.append((off, f"{it.name} ({f['times']} disenchants): Forever {fmt_money(fv)} a disenchant "
-                          f"({mats(f['items'])}), Classic table {fmt_money(cv)} ({mats(table)})"
-                          + ('' if off <= DE_AGREE else f": {'more' if cv > fv else 'less'} by {min(off, 9.99) * 100:.0f}%")))
+        text = f"{it.name} ({f['times']} disenchants): Forever {fmt_money(fv)} a disenchant ({mats(f['items'])})"
+        for label, per in (('TSM', tsm if td else None), ('Classic table', classic if fr else None)):
+            if per is None:
+                continue
+            text += (f"; {label} {fmt_money(worth(per))} ({mats(per)})" if per else f'; {label}: no entry for it')
+        if used and off > DE_AGREE:
+            text += f": {'TSM' if td else 'the Classic table'} says {'more' if uv > fv else 'less'} by {min(off, 9.99) * 100:.0f}%"
+        rows.append((off if used else 9.99, text))
     rows.sort(key=lambda r: -r[0])
-    compared = len(rows)
+    compared, used_name = len(rows), ("TSM's table (its Forever section)" if td else "the WoW Classic table (ForeverRecipes)")
     detail = (f"Wowhead Forever item pages read so far show what {len(forever)} items gave when disenchanted; the app "
-              f"uses those counts for them, and the WoW Classic table (ForeverRecipes) for every other item. Compared "
-              f"at today's prices on the {compared} with {wowhead_items.SOLID}+ disenchants: {compared - apart} agree "
-              f"within {DE_AGREE * 100:.0f}%, {apart} differ or have no table entry"
+              f"uses those counts for them, and {used_name} for every other item. Compared at today's prices on the "
+              f"{compared} with {wowhead_items.SOLID}+ disenchants: {compared - apart} agree within "
+              f"{DE_AGREE * 100:.0f}%, {apart} differ or have no table entry"
               + (f"; {few} with fewer disenchants are used but marked \"few disenchants seen\"" if few else '') + '.')
-    return _check('Disenchanting: Classic table vs Forever counts', 'pass' if not apart else 'warn', detail,
+    return _check('Disenchanting: estimate tables vs Forever counts', 'pass' if not apart else 'warn', detail,
                   [r[1] for r in rows])
 
 

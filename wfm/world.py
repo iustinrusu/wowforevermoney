@@ -28,6 +28,7 @@ from . import wowhead_items
 from .questie import QuestieDB, load_drop_rates, load_questie
 from .skillup import SAVED as SKILLUP_SAVED, SkillUpData, load_copy, load_skillup, save_copy
 from . import foreverrecipes as foreverrecipes_mod
+from . import tsmdestroy as tsmdestroy_mod
 from .tooltips import TooltipCache
 from .tsm import PriceData, parse_appdata
 
@@ -82,6 +83,7 @@ class World:
         self.skillup: SkillUpData = SkillUpData()          # ForeverRecipes, with SkillUpForever (optional) filling gaps
         self.skillup_raw: SkillUpData = SkillUpData()      # SkillUpForever alone (empty when not installed)
         self.forever_recipes = None                        # ForeverRecipes addon data (foreverrecipes.py)
+        self.tsm_disenchant = None                         # TSM's disenchant table, Forever section (tsmdestroy.py)
         self.angler: dict | None = None
         self.classic_fishing: classicdb.ClassicFishing | None = None
         self.forever_fishing: dict = {}      # zone name -> Wowhead Forever counts (read by hand)
@@ -254,6 +256,25 @@ class World:
         n = len(self.forever_recipes.recipes)
         st.status = 'ok' if n else 'warn'
         st.note = f'{n} recipes (data from client build {self.forever_recipes.source_build or "?"})'
+
+    def _load_tsm_destroy(self):
+        """TSM's disenchant table (its Forever section): what disenchanting gives, for items whose Wowhead Forever page
+        has no Disenchanting counts (the user's choice over ForeverRecipes' Classic table, 2026-12-07)."""
+        st = self.status.setdefault('tsmdestroy', SourceStatus('tsmdestroy', 'TSM disenchant table (Forever section)'))
+        fs = tsmdestroy_mod.files(self.paths.addons)
+        st.files = [str(f) for f in fs]
+        self.tsm_disenchant = tsmdestroy_mod.load(self.paths.addons)
+        if not self.tsm_disenchant:
+            st.status, st.note = 'warn', ("TradeSkillMaster's disenchant table was not found (or has no Forever "
+                                          "section): disenchanting falls back to ForeverRecipes' WoW Classic table.")
+            return
+        td = self.tsm_disenchant
+        st.version = self.paths.addon_version('TradeSkillMaster')
+        st.file_time, st.loaded_at, st.status = _mtime(fs), int(time.time()), 'ok'
+        st.note = (f'{len(td.rows)} rows for {td.materials} materials, {len(td.excluded)} items TSM says cannot be '
+                   "disenchanted. An estimate (TSM's Classic table with a few Forever rows), used where an item's "
+                   'Wowhead Forever page has no Disenchanting counts.')
+        self.version += 1
 
     def _load_gatherlite(self):
         st = self.status.setdefault('gatherlite', SourceStatus('gatherlite', 'GatherLite node positions (Forever)'))
@@ -496,6 +517,7 @@ class World:
         'questie': ('_load_questie', lambda self: [self.paths.questie_toc, self.paths.questie_drops]),
         'skillup': ('_load_skillup', lambda self: [self.paths.skillup_data, self.paths.foreverrecipes_data]),
         'angler': ('_load_angler', lambda self: [self._sv('ForeverAngler.lua') or '']),
+        'tsmdestroy': ('_load_tsm_destroy', lambda self: tsmdestroy_mod.files(self.paths.addons)),
         'gatherlite': ('_load_gatherlite', lambda self: [gatherlite_mod.data_file(self.paths.addons) or '',
                                                          gatherlite_mod.nodes_file(self.paths.addons) or '']),
         'classicdb': ('_load_classic', lambda self: [classicdb.CACHE]),

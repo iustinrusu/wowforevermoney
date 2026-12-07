@@ -410,10 +410,11 @@ class DisenchantTests(unittest.TestCase):
     """Disenchanting from ForeverRecipes' Classic table (the user's yes to a labelled fallback, 2026-11-19)."""
     GREEN, DUST, ESSENCE_, CLOTH = 4240, 10940, 10938, 2996
 
-    def world(self, enchanting=None, forever=None):
+    def world(self, enchanting=None, forever=None, tsm=None):
         """forever: (times disenchanted, [(material, count, stack spread or None)]): the product's Wowhead Forever page
-        with a Disenchanting tab."""
+        with a Disenchanting tab. tsm: TSM's disenchant table's rows (tsmdestroy), else none (ForeverRecipes')."""
         from wfm.foreverrecipes import ForeverRecipesData
+        from wfm.tsmdestroy import TsmDisenchant
         gd = GameData(build='test')
         green = Item(id=self.GREEN, name='Woolen Bag Thing', quality=2, item_level=12, req_level=7, sell_price=100,
                      buy_price=0, stack=1, class_id=4, subclass_id=1, bonding=2)
@@ -437,10 +438,48 @@ class DisenchantTests(unittest.TestCase):
                     {'id': m, 'count': c, 'outof': times, **({'stack': st} if st else {})} for m, c, st in mats]}}}}}
         w = SimpleNamespace(gamedata=gd, prices=prices, questie=QuestieDB(), angler=None, forever_recipes=fr,
                             skillup=SkillUpData(thresholds={2385: [1, 40, 60, 80]}), profile={'characters': chars},
-                            forever_pages=pages)
+                            forever_pages=pages,
+                            tsm_disenchant=TsmDisenchant(rows=tsm, materials=len({r[0] for r in tsm})) if tsm else None)
         s = {'gold': 1000, 'ah_cut': 0.05, 'market_share': 0.2, 'faction': 'H', 'min_sold_per_day': 0.5,
              'professions': {'Tailoring': 100}, 'sale_price_basis': 'realm'}
         return Engine(w, s)
+
+    # TSM's Forever section for a green piece of armour of item level 12: Strange Dust in 80% (1-2, 1.2 a disenchant),
+    # Lesser Magic Essence in 20% (1-2, 0.3)
+    TSM_ROWS = [(10940, 4, 2, 5, 15, 0.8, 1, 2, 1.2), (10940, 4, 2, 16, 20, 0.75, 2, 3, 1.85),
+                (10938, 4, 2, 5, 15, 0.2, 1, 2, 0.3), (10938, 2, 2, 5, 15, 0.8, 1, 2, 1.2)]
+
+    def test_tsm_table_is_the_fallback_before_foreverrecipes(self):
+        """The user's choice, 2026-12-07 ("Tsm"): items without Wowhead Forever counts use TSM's table (its Forever
+        section); ForeverRecipes' Classic table only when TSM's is missing."""
+        e = self.world(enchanting=3, tsm=self.TSM_ROWS)
+        d = e.disenchant(self.GREEN)
+        # 1.2 Strange Dust at 950 (after the cut) + 0.3 Lesser Magic Essence at 1,900: the armour rows of level 5-15 only
+        self.assertEqual(d['value'], 1140 + 570)
+        self.assertEqual((d['source_kind'], d['forever']), ('tsm', False))
+        self.assertIn("TSM's disenchant table", d['source'])
+        dust = next(m for m in d['mats'] if m['item_id'] == self.DUST)
+        self.assertEqual((dust['chance'], dust['min'], dust['max'], dust['per_de']), (0.8, 1, 2, 1.2))
+        o = {x.key: x for x in e.crafts()}['craft_de:2385']
+        self.assertIn('tsm_disenchant', o.flags)
+        self.assertNotIn('classic_disenchant', o.flags)
+        top = e.top_picks([o])
+        self.assertNotIn('craft_de:2385', top['now'] + top['slow'] + top['level_up'])     # an estimate: never a pick
+        forever = self.world(enchanting=3, tsm=self.TSM_ROWS, forever=(100, [(self.DUST, 90, None)]))
+        self.assertEqual(forever.disenchant(self.GREEN)['source_kind'], 'forever')       # counts beat both tables
+        self.assertEqual(self.world(enchanting=3).disenchant(self.GREEN)['source_kind'], 'classic')
+
+    def test_tsm_rules_for_what_cannot_be_disenchanted(self):
+        from wfm import tsmdestroy
+        from wfm.tsmdestroy import TsmDisenchant
+        td = TsmDisenchant(rows=self.TSM_ROWS, excluded={4241})
+        self.assertEqual(tsmdestroy.materials(td, 4241, 4, 2, 12), [])                  # on TSM's list of exceptions
+        self.assertEqual(tsmdestroy.materials(td, 1, 4, 1, 12), [])                     # white: not disenchantable
+        self.assertEqual(tsmdestroy.materials(td, 1, 4, 5, 12), [])                     # legendary: not either
+        self.assertEqual(tsmdestroy.materials(td, 1, 15, 2, 12), [])                    # not armour or a weapon
+        self.assertEqual(tsmdestroy.materials(td, 1, 4, 2, 12, inventory_type=4), [])   # a shirt
+        self.assertEqual(tsmdestroy.materials(td, 1, 2, 2, 12), [(10938, 0.8, 1, 2, 1.2)])   # a weapon: its own row
+        self.assertEqual(tsmdestroy.materials(td, 1, 4, 2, 30), [])                     # no row for that item level
 
     def test_forever_counts_replace_the_classic_table(self):
         """Checklist B15 (the user: "Yes, use them", 2026-12-07): the product's Wowhead Forever page says what players

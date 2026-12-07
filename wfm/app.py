@@ -560,7 +560,7 @@ class App:
         target = max(skill + 1, min(target, 300))
         known = self._known_crafts()         # no learning cost for recipes you know
         crafts = [o for o in (self.result or {}).get('opportunities', []) if o.kind == 'craft']
-        use_de = (qs.get('de') or ['1'])[0] != '0'          # count disenchanting (Classic table) where you can
+        use_de = (qs.get('de') or ['1'])[0] != '0'          # count disenchanting (Forever counts or an estimate) where you can
         out = Engine(self.world, s).levelling(prof, skill, known=known, crafts=crafts, target=target, use_de=use_de)
         out['professions'] = list(self.CRAFTING)
         out['yours'] = {p: profs[p] for p in mine}
@@ -683,7 +683,7 @@ class App:
                     d = v.disenchant
                     action += (f"; or disenchant it: about {fmt_money(d['value'])} each ("
                                + (f"Wowhead Forever, disenchanted {d['times']:,} times" if d.get('forever')
-                                  else 'Classic table, estimate')
+                                  else 'TSM estimate' if d.get('source_kind') == 'tsm' else 'Classic table, estimate')
                                + ('' if d['can'] else f", needs Enchanting {d['skill']}") + ')')
                 worth = valuer.worth_for(iid, n)      # a capped craft: crafted worth only for what a day takes
                 total += worth

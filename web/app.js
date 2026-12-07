@@ -60,8 +60,9 @@ const FLAGS = {
   other_profession: ['', 'other profession', 'You don\'t have this profession'],
   classic_disenchant: ['warn', 'Classic disenchant table', 'Its profit comes from disenchanting the product, valued with a WoW Classic reference table (ForeverRecipes, provisional estimates), not Forever data. Never a Top pick or part of your plan; check what you really get in game'],
   forever_disenchant: ['good', 'Forever disenchant counts', 'Its profit comes from disenchanting the product, valued with WoW: Forever counts from the product\'s Wowhead Forever page (its Disenchanting tab: what players got from each disenchant). The Enchanting skill needed is still the WoW Classic rule'],
+  tsm_disenchant: ['warn', 'TSM disenchant estimate', 'Its profit comes from disenchanting the product, valued with TSM\'s disenchant table (its Forever section: an estimate, nearly the same as WoW Classic\'s, not counted Forever results). Never a Top pick or part of your plan; check what you really get in game'],
   disenchant_small_sample: ['warn', 'few disenchants seen', 'The product\'s Wowhead Forever page counts fewer than 50 disenchants, so its results can be off. Never a Top pick or part of your plan until more are recorded'],
-  disenchant_more: ['', 'may be worth more disenchanted', 'Its disenchanting materials are worth more than selling it (from Wowhead Forever counts where the item\'s page is read, else a WoW Classic table, an estimate): open the item for the materials, where the numbers come from and the Enchanting skill needed'],
+  disenchant_more: ['', 'may be worth more disenchanted', 'Its disenchanting materials are worth more than selling it (from Wowhead Forever counts where the item\'s page is read, else TSM\'s disenchant table, an estimate): open the item for the materials, where the numbers come from and the Enchanting skill needed'],
   needs_tool: ['warn', 'needs the tool', 'Made by using a tool you keep (like the Salt Shaker), and your bags, bank and gear do not have one. You buy it once; open the row for its price'],
   tool_unchecked: ['', 'needs the tool', 'Made by using a tool you keep (like the Salt Shaker). The app cannot see your bags (Syndicator), so it does not know whether you have one'],
   snapshot: ['warn', 'one listing, last scan', 'Based on one listing at the last scan; check in game'],
@@ -686,7 +687,7 @@ async function levellingPanel() {
   const mats = (st) => st.mats.map((m) => `${m.count}× ${itemLink(m.item_id, m.name)}${m.own ? ` ${OWN}` : ''}`).join(', ');
   const ch = (st) => {
     const c = st.channels;
-    const de = c.disenchant ? ` · disenchant ${money(c.disenchant)}${c.disenchant_can ? '' : ' (no one can yet)'} ${c.disenchant_forever ? '<span class="pill" title="Wowhead Forever disenchant counts from the product\'s page">Forever</span>' : '<span class="pill" title="WoW Classic table (ForeverRecipes), an estimate">Classic</span>'}` : '';
+    const de = c.disenchant ? ` · disenchant ${money(c.disenchant)}${c.disenchant_can ? '' : ' (no one can yet)'} ${c.disenchant_source === 'forever' ? '<span class="pill" title="Wowhead Forever disenchant counts from the product\'s page">Forever</span>' : c.disenchant_source === 'tsm' ? '<span class="pill" title="TSM\'s disenchant table (its Forever section), an estimate">TSM</span>' : '<span class="pill" title="WoW Classic table (ForeverRecipes), an estimate">Classic</span>'}` : '';
     return `AH ${c.AH ? money(c.AH) : '–'}${c.AH && st.ah_cap ? ` (the AH takes about ${num(st.ah_cap, st.ah_cap < 10 ? 1 : 0)} in ${num(d.ah_days, 0)} days at your share)` : ''} · vendor ${money(c.vendor)}${de}`;
   };
   // a product that sells less than about once every 2 days at your share: said under Back (the user, 2026-11-19)
@@ -745,7 +746,7 @@ async function levellingPanel() {
   const deNote = d.enchanter ? `${esc(d.enchanter.name)} has Enchanting ${d.enchanter.skill}` : 'none of your characters has Enchanting';
   return `<div class="panel" id="levelling"><h2>Levelling a profession <small>the cheapest path from one skill to another, at today's prices</small></h2>
     <div class="controls"><select id="lp">${opts}</select> <label class="chk">from skill <input id="ls" type="number" min="1" max="299" value="${d.skill}" style="width:5em" title="Where you start: your skill now, or any skill"></label> <label class="chk">to skill <input id="lt" type="number" min="2" max="300" value="${d.target}" style="width:5em" title="Where you want to get to (300 is the most)"></label>
-      <label class="chk" title="Count disenchanting a product where one of your characters has the Enchanting skill for it (${deNote}). Its value comes from WoW: Forever counts where the product's Wowhead Forever page is read (marked Forever), else from a WoW Classic table (ForeverRecipes, an estimate; marked Classic)."><input type="checkbox" id="lde" ${useDe ? 'checked' : ''}> count disenchanting</label></div>
+      <label class="chk" title="Count disenchanting a product where one of your characters has the Enchanting skill for it (${deNote}). Its value comes from WoW: Forever counts where the product's Wowhead Forever page is read (marked Forever), else from TSM\'s disenchant table (an estimate; marked TSM)."><input type="checkbox" id="lde" ${useDe ? 'checked' : ''}> count disenchanting</label></div>
     ${d.steps.length ? `<div class="stats">${card('Skill', `${d.skill} → <b>${d.reached}</b>${d.reached < d.target && !d.stuck_at ? ` of ${d.target}` : ''}`, `about ${num(d.crafts, 0)} crafts`)}
       ${card('Materials to buy', money(d.materials_total), 'every craft on the path')}
       ${card('Back from the products', money(d.back_total), 'sold on the AH, to a vendor or disenchanted, whichever pays most')}
@@ -1159,7 +1160,12 @@ const VIEWS = {
   },
 };
 
+// Only the latest render draws (2026-12-07): a live update's redraw still loading when you switch tabs used to finish
+// last, put the old tab's content under the new tab and wire the wrong controls (tools/screenshots.py check: "Cannot
+// set properties of null" in wireView, on whichever tab it landed).
+let RENDER_SEQ = 0;
 async function render(opts = {}) {
+  const seq = ++RENDER_SEQ;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === TAB));
   placeInk();
   const view = $('#view');
@@ -1168,6 +1174,7 @@ async function render(opts = {}) {
   let html;
   try { html = await VIEWS[TAB](); } catch (e) { html = `<div class="panel">Could not load: ${esc(e.message)}</div>`; }
   clearTimeout(slow);
+  if (seq !== RENDER_SEQ) return;                 // a newer render started while this one loaded: it draws instead
   view.classList.toggle('enter', !!opts.enter && motionOn());
   view.innerHTML = html;
   if (view.classList.contains('enter')) markEntrance(view);
@@ -1419,8 +1426,10 @@ const deMats = (de) => de.mats.map((m) => de.forever
   : `${itemLink(m.item_id, m.name)} ${m.min === m.max ? m.min : `${m.min}-${m.max}`} (${num(m.chance * 100, 0)}%, ${money(m.each)} each)`).join(', ');
 const dePill = (de) => de.forever
   ? `<span class="pill" title="${esc(de.source)}: what players got from each disenchant in WoW: Forever${de.small_sample ? '. Fewer than 50 disenchants: the results can be off' : ''}">Wowhead Forever${de.small_sample ? ', few seen' : ''}</span>`
-  : `<span class="pill" title="${esc(de.source || 'WoW Classic table (ForeverRecipes), an estimate')}">Classic table</span>`;
-const deWho = (de) => `<div class="hint">Needs Enchanting ${de.skill} (estimated, WoW Classic rule). ${de.enchanter ? `${esc(de.enchanter)} has ${de.enchanter_skill}${de.can ? ': can do it now (mail it there).' : '.'}` : 'None of your characters has Enchanting.'} ${de.forever ? `The results are WoW: Forever counts: ${esc(de.source)}.` : 'The results and chances are WoW Classic reference data (ForeverRecipes calls them provisional estimates), not Forever data.'}</div>`;
+  : de.source_kind === 'tsm'
+    ? `<span class="pill" title="${esc(de.source)}: an estimate, nearly the same as WoW Classic's table, not counted Forever results">TSM estimate</span>`
+    : `<span class="pill" title="${esc(de.source || 'WoW Classic table (ForeverRecipes), an estimate')}">Classic table</span>`;
+const deWho = (de) => `<div class="hint">Needs Enchanting ${de.skill} (estimated, WoW Classic rule). ${de.enchanter ? `${esc(de.enchanter)} has ${de.enchanter_skill}${de.can ? ': can do it now (mail it there).' : '.'}` : 'None of your characters has Enchanting.'} ${de.forever ? `The results are WoW: Forever counts: ${esc(de.source)}.` : de.source_kind === 'tsm' ? 'The results and chances are TSM\'s disenchant table (its Forever section): an estimate, nearly the same as WoW Classic\'s, not counted Forever results.' : 'The results and chances are WoW Classic reference data (ForeverRecipes calls them provisional estimates), not Forever data.'}</div>`;
 async function openItem(id, opp) {
   openDrawer('<div class="empty">Loading…</div>');
   const it = await api('/api/item?id=' + id);

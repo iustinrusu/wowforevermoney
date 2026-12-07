@@ -14,6 +14,7 @@ from . import anomalies, fishing, gamedata, nodes, plan, pricing, skinning, valu
 from . import everloot as everloot_mod
 from . import levelling as levelling_mod
 from . import foreverrecipes as foreverrecipes_mod
+from . import tsmdestroy as tsmdestroy_mod
 from . import gatherlite as gatherlite_mod
 from .pricing import Quote, ah_buy, ah_sell, liquidity, proceeds, roi, sold_per_day
 
@@ -48,7 +49,7 @@ EVENT_NPCS = {15012: 'Harvest Festival'}
 # the numbers shown: a pick with doubtful prices ranks below an equally good one with solid prices.
 DOUBT = {'price_check': 0.7, 'price_check_fails': 0.4, 'listed_far_above_sales': 0.8, 'sale_price_outlier': 0.7, 'slow_to_sell': 0.7, 'crowded': 0.7, 'sells_lower': 0.6, 'price_looks_off': 0.6, 'none_listed': 0.8, 'mat_not_listed': 0.8, 'small_sample': 0.8,
          'limited_mat': 0.9, 'limited_stock': 0.9, 'seasonal': 0.9, 'vendor_price_unconfirmed': 0.95,
-         'skill_estimated': 0.95, 'tool_unchecked': 0.9, 'classic_disenchant': 0.6, 'disenchant_small_sample': 0.8, 'assumed_rate': 0.95, 'assumed_kill_rate': 0.9, 'assumed_object_rate': 0.9, 'skins_partial': 0.95, 'classic_yields': 0.85, 'dungeon': 0.6, 'snapshot': 0.9, 'craft_limited_demand': 0.8}
+         'skill_estimated': 0.95, 'tool_unchecked': 0.9, 'classic_disenchant': 0.6, 'tsm_disenchant': 0.6, 'disenchant_small_sample': 0.8, 'assumed_rate': 0.95, 'assumed_kill_rate': 0.9, 'assumed_object_rate': 0.9, 'skins_partial': 0.95, 'classic_yields': 0.85, 'dungeon': 0.6, 'snapshot': 0.9, 'craft_limited_demand': 0.8}
 
 
 def vendor_sell(item) -> int:
@@ -468,49 +469,58 @@ class Engine:
         return self._enchanter
 
     def disenchant(self, iid: int) -> dict | None:
-        """What disenchanting one of this item gives: each material's share x what it sells for. From the item's
-        Wowhead Forever page where it is read and has a Disenchanting tab (Forever counts, 'forever': True; checklist
-        B15, the user: "Yes, use them", 2026-12-07), else from ForeverRecipes' tables (WoW Classic reference data, its
-        author's provisional estimates; the user's yes to a labelled fallback, 2026-11-19). The Enchanting skill needed
-        is the WoW Classic rule (estimated) either way. None when the item can't be disenchanted or there is neither."""
+        """What disenchanting one of this item gives: each material's share x what it sells for, from the best source
+        there is (`source_kind`):
+        - 'forever': the item's Wowhead Forever page has Disenchanting counts (checklist B15, the user: "Yes, use them",
+          2026-12-07): what players got;
+        - 'tsm': else TSM's disenchant table, its Forever section (the user's choice, 2026-12-07: "Tsm"): an estimate;
+        - 'classic': else, only when TSM's table isn't there, ForeverRecipes' tables (WoW Classic reference data, its
+          author's provisional estimates; the user's yes to a labelled fallback, 2026-11-19).
+        The Enchanting skill needed is the WoW Classic rule (estimated) either way. None when the item can't be
+        disenchanted (TSM's rules where its table is there) or there is no source."""
         cache = self.__dict__.setdefault('_de_cache', {})
         if iid in cache:
             return cache[iid]
         fr, it = getattr(self.w, 'forever_recipes', None), self.gd.items.get(iid)
-        out = None
-        forever = self.forever_disenchants().get(iid)
-        if forever and it:
-            rows, total = [], 0.0
+        td = getattr(self.w, 'tsm_disenchant', None)
+        if not it:
+            cache[iid] = None
+            return None
+        forever, rows, total, out = self.forever_disenchants().get(iid), [], 0.0, None
+        if forever:
             for mid, per in forever['items'].items():
                 each = self.sell_value(mid)[0]
                 total += per * each
                 count, outof = forever['counts'][mid]
                 rows.append({'item_id': mid, 'name': self.name(mid), 'chance': round(count / outof, 4),
                              'per_de': round(per, 3), 'each': each, 'count': count, 'outof': outof})
+            out = {'source_kind': 'forever', 'forever': True, 'times': forever['times'],
+                   'small_sample': forever['small_sample'],
+                   'source': f"Wowhead Forever: disenchanted {forever['times']:,} times (read {forever['read']})"}
+        elif td:
+            for mid, chance, lo, hi, per in tsmdestroy_mod.materials(td, iid, it.class_id, it.quality, it.item_level):
+                each = self.sell_value(mid)[0]
+                total += per * each
+                rows.append({'item_id': mid, 'name': self.name(mid), 'chance': chance, 'min': lo, 'max': hi,
+                             'per_de': round(per, 3), 'each': each})
+            out = {'source_kind': 'tsm', 'forever': False, 'small_sample': False,
+                   'source': "TSM's disenchant table, its Forever section (TradeSkillMaster's estimate)"} if rows else None
+        elif fr:
+            pid, _ = foreverrecipes_mod.disenchant_profile(fr, iid, it.class_id, it.subclass_id, it.quality, it.item_level)
+            for mid, chance, lo, hi in foreverrecipes_mod.disenchant_materials(fr, pid):
+                each = self.sell_value(mid)[0]
+                per = chance * (lo + hi) / 2
+                total += per * each
+                rows.append({'item_id': mid, 'name': self.name(mid), 'chance': chance, 'min': lo, 'max': hi,
+                             'per_de': round(per, 3), 'each': each})
+            out = {'source_kind': 'classic', 'forever': False, 'small_sample': False,
+                   'source': 'ForeverRecipes disenchant table (WoW Classic reference data, provisional estimates)'}                 if rows else None
+        if out:
             rows.sort(key=lambda r: -r['per_de'] * r['each'])
             skill = foreverrecipes_mod.disenchant_skill(it.quality, it.item_level)
             who = self.enchanter()
-            out = {'value': int(total), 'mats': rows, 'skill': skill, 'can': bool(who and who[1] >= skill),
-                   'enchanter': who[0] if who else None, 'enchanter_skill': who[1] if who else None,
-                   'forever': True, 'times': forever['times'], 'small_sample': forever['small_sample'],
-                   'source': f"Wowhead Forever: disenchanted {forever['times']:,} times (read {forever['read']})"}
-        elif fr and it:
-            pid, _ = foreverrecipes_mod.disenchant_profile(fr, iid, it.class_id, it.subclass_id, it.quality, it.item_level)
-            mats = foreverrecipes_mod.disenchant_materials(fr, pid)
-            if mats:
-                rows, total = [], 0.0
-                for mid, chance, lo, hi in mats:
-                    each = self.sell_value(mid)[0]
-                    per = chance * (lo + hi) / 2
-                    total += per * each
-                    rows.append({'item_id': mid, 'name': self.name(mid), 'chance': chance, 'min': lo, 'max': hi,
-                                 'per_de': round(per, 3), 'each': each})
-                skill = foreverrecipes_mod.disenchant_skill(it.quality, it.item_level)
-                who = self.enchanter()
-                out = {'value': int(total), 'mats': rows, 'skill': skill, 'can': bool(who and who[1] >= skill),
-                       'enchanter': who[0] if who else None, 'enchanter_skill': who[1] if who else None,
-                       'forever': False, 'small_sample': False,
-                       'source': 'ForeverRecipes disenchant table (WoW Classic reference data, provisional estimates)'}
+            out.update({'value': int(total), 'mats': rows, 'skill': skill, 'can': bool(who and who[1] >= skill),
+                        'enchanter': who[0] if who else None, 'enchanter_skill': who[1] if who else None})
         cache[iid] = out
         return out
 
@@ -837,7 +847,7 @@ class Engine:
                 learn=learn_cost, learn_wait=bool((learn or {}).get('wait')),
                 learn_how=(learn or {}).get('how', 'starting recipe' if orange <= 1 else ''), product_id=r.product_id,
                 mats=mats, de_value=int(de['value'] * r.product_count) if de else 0, de_can=bool(de and de['can']),
-                de_forever=bool(de and de.get('forever')), find=find))
+                de_source=(de or {}).get('source_kind', ''), find=find))
         training = self.rank_training(profession, skill, target)
         out = levelling_mod.plan(options, skill, target, known=known, use_de=use_de, training=training)
         for m in out['shopping']:
@@ -1017,6 +1027,8 @@ class Engine:
                 flags.append('forever_disenchant')
                 if de.get('small_sample'):
                     flags.append('disenchant_small_sample')
+            elif de.get('source_kind') == 'tsm':
+                flags.append('tsm_disenchant')         # TSM's estimate table: like the Classic one, never a Top pick
             else:
                 flags.append('classic_disenchant')
             if not de['can'] and doable:
@@ -2431,7 +2443,7 @@ class Engine:
     def top_picks(self, opps: list[Opportunity], n: int = 15) -> dict:
         bonus = float(self.s.get('switch_bonus', 1.5))
         bad = {'price_check_fails', 'not_worth_time', 'hard_to_sell', 'slow_seller', 'no_sales_data', 'cant_afford', 'unverified_recipe', 'above_region', 'black_market',
-               'event_vendor', 'classic_disenchant', 'disenchant_small_sample'}
+               'event_vendor', 'classic_disenchant', 'tsm_disenchant', 'disenchant_small_sample'}
         if self.sale_basis == 'realm':
             bad.add('listed_far_above_sales')     # realm prices: a listing 3x+ above what sells is not a pick
         bad.add('done_today')                     # done for today: the next best takes its place

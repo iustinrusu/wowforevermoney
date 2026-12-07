@@ -7,8 +7,8 @@ Ways to turn an item into gold ("channels"):
 - open it (trunks, clams, crates, lockboxes): the expected value of its contents, each valued the same way.
 Disenchanting is shown beside them, never chosen as the best way: it takes an enchanter with the skill, and its
 results come from the item's Wowhead Forever Disenchanting counts where its page is read (2026-12-07), else from
-ForeverRecipes' WoW Classic reference table (the user's yes to a labelled fallback, 2026-11-19), so it informs, it
-doesn't decide (flag `disenchant_more` when it may be worth more).
+TSM's disenchant table (an estimate; ForeverRecipes' WoW Classic table only when TSM's is missing), so it informs,
+it doesn't decide (flag `disenchant_more` when it may be worth more).
 
 Why this exists: items whose worth comes from opening them have no AH price (they're often soulbound) and a
 tiny vendor price, so judging by AH/vendor/crafting alone made a Mithril Bound Trunk "worth 2c" while it
@@ -56,7 +56,7 @@ class Value:
     craft_cap: float | None = None       # craft channel: units a day the recipe can use at that worth
     beyond: int = 0                      # craft channel: what each unit beyond the cap is worth (next best channel)
     cap_by: str = ''                     # 'cooldown' or 'market': what sets the cap
-    disenchant: dict | None = None       # Engine.disenchant (Forever counts or the Classic table): shown, never chosen
+    disenchant: dict | None = None       # Engine.disenchant (Forever counts, else an estimate table): shown, never chosen
 
 
 def capped_total(crafted: float, cap: float | None, beyond: float, qty: float) -> float:
