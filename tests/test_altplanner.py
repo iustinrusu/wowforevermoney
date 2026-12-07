@@ -173,7 +173,27 @@ class WhatAProfessionAddsTests(unittest.TestCase):
         p = altplanner.Planner(altplanner.roster(CHARS, 'Brakka'), OPPS, 7, FakeLevelling())
         m = part(p.option({'name': '', 'professions': {}, 'caps': {}}, ['Mining', 'Tailoring']), 'Mining')
         self.assertEqual((m['role'], m['weekly'], m['classic_weekly']), ('classic', 0, 50000 * 7))
-        self.assertEqual(self.out['classic_only'][0]['profession'], 'Mining')
+        self.assertEqual(self.out['classic_spots'][0]['profession'], 'Mining')
+        self.assertIsNone(self.out['classic_spots'][0]['forever'])
+
+    def test_a_low_forever_spot_counts_a_better_classic_one_is_shown(self):
+        # 2026-12-07: Mining's only Forever-backed spot is the amber in Teldrassil, far below Mount Hyjal by Classic yields
+        opps = OPPS + [row('mine_spot', 'Mine amber in Teldrassil', 'Mining', gph=11500)]
+        out = build(opps=opps, chars={'Brakka': CHARS['Brakka']})
+        p = altplanner.Planner(altplanner.roster({'Brakka': CHARS['Brakka']}, 'Brakka'), opps, 7, FakeLevelling())
+        m = part(p.option({'name': '', 'professions': {}, 'caps': {}}, ['Mining', 'Tailoring']), 'Mining')
+        self.assertEqual((m['role'], m['weekly']), ('gather', 11500 * 7))         # the Forever-backed spot counts
+        self.assertEqual(m['classic_spot']['title'], 'Mine in the Peaks')          # the Classic one is shown
+        self.assertEqual(m['classic_weekly'], 50000 * 7)
+        self.assertIn('a spot by WoW Classic yields earns more (shown, never counted)', m['note'])
+        self.assertEqual(out['classic_spots'][0]['forever'], {'title': 'Mine amber in Teldrassil', 'gph': 11500})
+
+    def test_a_forever_spot_that_earns_more_needs_no_classic_line(self):
+        opps = OPPS + [row('mine_spot', 'Mine in the Deeps', 'Mining', gph=60000)]
+        p = altplanner.Planner(altplanner.roster({'Brakka': CHARS['Brakka']}, 'Brakka'), opps, 7, FakeLevelling())
+        m = part(p.option({'name': '', 'professions': {}, 'caps': {}}, ['Mining', 'Tailoring']), 'Mining')
+        self.assertNotIn('classic_spot', m)
+        self.assertEqual(build(opps=opps)['classic_spots'], [])
 
     def test_two_gathering_professions_count_once(self):
         opps = [o for o in OPPS if o.kind != 'mine_spot'] + [row('mine_spot', 'Mine in the Peaks', 'Mining', gph=50000)]

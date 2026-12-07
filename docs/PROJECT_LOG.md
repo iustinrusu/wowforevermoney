@@ -24,6 +24,14 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 Alt planner: a better Classic spot is shown beside the Forever one that counts.** Since the amber
+  chunks (main e167e1b, 24f65ab), Mining's only Forever-backed spot is Teldrassil (1g 15s an hour), and the planner
+  counted it (8g 9s a week at 7 hours) but no longer showed Mount Hyjal by Classic yields (58g an hour), which the
+  Professions table now names (`advisor.gathering()['best']`). Claude's choice, at the amber session's heads-up: the
+  planner still counts only the Forever-backed spot (Classic data never in a total or a ranking), and shows the Classic
+  one, labelled, under it (`classic_spot`, `classic_weekly`), and in the panel's warning (`classic_spots`, which now
+  also lists a profession whose Classic spot beats its Forever one, with both named).
+
 - **2026-12-07 GatherLite's node types decide which objects are herb and ore nodes (the brief: "make the Mining rows
   include Forever's amber ore nodes in Teldrassil").** The Mining rows picked nodes by name only (`nodes.node_kind`:
   the Classic tables, or a name ending in Vein or Deposit), so Forever's own nodes were missing (Large Chunk of Amber,
@@ -1151,6 +1159,11 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** (alt planner, second part) A better Classic-yield spot is shown, labelled and not counted, beside a
+  lower Forever-backed one (Decisions). On the real data: Mining counts the Teldrassil amber, 8g 9s a week; Mount
+  Hyjal, 58g 2s an hour by Classic yields (406g a week), is shown under it; Herbalism stays Classic only. Tests: 2 new,
+  549 pass. Checked on the side copy: the Professions tab, wide and 375 px, no problems.
 
 - **2026-12-07** The Mining rows know Forever's amber nodes (Decisions; the B9 "left for later"). `nodes.node_kind`
   takes GatherLite's type, `nodes.node_skill_from` (Classic table, else GatherLite, else unknown), `gatherlite.

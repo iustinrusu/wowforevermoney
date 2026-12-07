@@ -186,6 +186,12 @@ class Planner:
                 p.update(role='gather', spot=g['full'], gph=g['full']['gph'],
                          weekly=int(g['full']['gph'] * self.hours))
                 p['note'] = f"its best spot backed by Forever data, x {self.hours:g} hours of farming a week"
+                cf = g['classic_full']
+                if cf and cf['gph'] > g['full']['gph']:
+                    # Forever data may so far back only a low spot (2026-12-07: Mining's amber in Teldrassil, 1g 15s an
+                    # hour, against 58g by Classic yields in Mount Hyjal): shown, labelled, never counted
+                    p.update(classic_spot=cf, classic_weekly=int(cf['gph'] * self.hours))
+                    p['note'] += '; a spot by WoW Classic yields earns more (shown, never counted)'
             elif g['classic_full']:
                 p.update(role='classic', spot=g['classic_full'], gph=g['classic_full']['gph'],
                          classic_weekly=int(g['classic_full']['gph'] * self.hours))
@@ -360,10 +366,13 @@ def roster(profile_chars: dict, me: str, my_profs: dict | None = None) -> list[d
 def build(chars: list[dict], opps: list, hours: float, levelling, tool_cost=None, gathered=None, known=None) -> dict:
     pl = Planner(chars, opps, hours, levelling, tool_cost, gathered, known)
     have = {p: pl.holders(p)[0] for p in PRIMARY if pl.holders(p)}
-    classic = [{'profession': p, **pl.spot(p)['classic_full']} for p in GATHERING
-               if not pl.spot(p)['full'] and pl.spot(p)['classic_full']]
+    # gathering whose best spot rests on WoW Classic yields: none backed by Forever data, or only a lower one
+    classic = [{'profession': p, **pl.spot(p)['classic_full'],
+                'forever': ({k: pl.spot(p)['full'][k] for k in ('title', 'gph')} if pl.spot(p)['full'] else None)}
+               for p in GATHERING if pl.spot(p)['classic_full']
+               and (not pl.spot(p)['full'] or pl.spot(p)['classic_full']['gph'] > pl.spot(p)['full']['gph'])]
     return {'characters': pl.characters(), 'new_alt': pl.new_alt(), 'hours': pl.hours, 'max_hours': MAX_HOURS,
-            'classic_only': classic,
+            'classic_spots': classic,
             'covered': [{'profession': p, **h} for p, h in have.items()],
             'missing': [p for p in PRIMARY if p not in have],
             'daily_cooldown_hours': DAILY_COOLDOWN_HOURS}
