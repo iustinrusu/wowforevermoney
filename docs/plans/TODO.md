@@ -114,7 +114,7 @@ C2. [ ] (first version done 2026-11-14: Gathering -> Mob farming, one row per mo
        drop rates from Wowhead Forever ("Dropped by", material-coverage step 4) and the kills-per-hour setting, never
        your own logged time.
 C3. [ ] (2026-11-15: items 1 (profession advisor), 2 (levelling planner), 3 (vertical integration, "With your own
-       materials") and 10 (Niches tab) done; next 4-9. Item 6, the recipe finder, is partly there since 2026-11-19:
+       materials") and 10 (Niches tab) done; 2026-12-07: 7 (alt planner, Professions tab) done; next 4-6, 8, 9. Item 6, the recipe finder, is partly there since 2026-11-19:
        every recipe's sources in the levelling path) **Strategy features**, items 1-10: `docs/plans/strategy-features.md`
 C4. [ ] **Dungeons view** (the user's idea; 2026-11-15: build it, at a lower priority): a "run <dungeon>" row = trash +
        bosses from their own Wowhead Forever pages, your share of a group's loot, runs per hour from Settings, the

@@ -754,6 +754,76 @@ async function levellingPanel() {
   </div>`;
 }
 
+// Alt planner (strategy item 7, 2026-12-07): which primary professions another character should take to add to what
+// your characters already make, with the gold a week it adds and the cost to get there (altplanner.py)
+const ALT_ROLE = {
+  new: ['good', 'new crafts', "None of your other characters has this profession: its three best crafts that sell at full skill (the Professions table's \"At full skill\"), a day × 7"],
+  first: ['good', 'its crafts', 'The first of your characters with this profession (the highest skill): its three best crafts that sell at full skill, a day × 7'],
+  second: ['', 'second cooldown', 'Another of your characters has this profession, and its crafts sell into the same market, so this one adds only its crafts with a cooldown of a day or more (a cooldown belongs to the character), as far as the market takes more than the first one makes'],
+  gather: ['good', 'gathering', 'Its best gathering spot backed by Forever data (the Gathering tab): gold an hour × the farming hours a week set above'],
+  elsewhere: ['', 'already gathered', 'Another of your characters has this gathering profession: farm it there. A second gatherer of the same kind adds nothing new: the market for what it gathers is already yours'],
+  classic: ['warn', 'Classic yields only', 'Its only gathering spots with numbers rest on WoW Classic yields, not confirmed for Forever: shown, never counted'],
+  nothing: ['', 'no data', 'No gathering spot with enough data yet'],
+};
+const sentence = (t) => { t = String(t || ''); return t ? esc(t[0].toUpperCase() + t.slice(1)) + '.' : ''; };
+// one profession on one character: what it adds a week, from what, and what getting there costs
+function altPart(x, mine) {
+  const [cls, label, tip] = ALT_ROLE[x.role === 'new' && mine ? 'first' : x.role] || ['', x.role, ''];
+  const amount = x.role === 'classic'
+    ? `<span class="pill" title="By WoW Classic yields, not confirmed for Forever: not counted in any total">${esc(moneyText(x.classic_weekly))} a week by Classic yields, not counted</span>`
+    : x.counted_weekly ? `<span class="pill" title="You farm one route at a time: only the better gathering profession counts">${esc(moneyText(x.counted_weekly))} a week, not added</span>`
+    : `<b>${money(x.weekly)}</b> a week`;
+  const what = x.kind === 'gathering'
+    ? (x.spot ? `Best spot: ${esc(x.spot.title)}, ${esc(moneyText(x.gph))} an hour${x.spot.classic ? ' <span class="flag warn" title="Some of what it gives comes from WoW Classic loot tables: not confirmed for Forever">Classic yields</span>' : ''}.` : '')
+    : x.crafts.length ? `${x.role === 'second' ? 'Again on this character' : 'Crafts'}: ${x.crafts.map((c) => `${linkName(c.title.replace(/^Craft /, ''), c.item_id, c.name, c.quality)} ${esc(moneyText(c.daily))} a day${c.every_hours ? ` <span class="pill" title="A cooldown: one craft every ${esc(cdEvery(c.every_hours))}; counted at its average a day">every ${esc(cdEvery(c.every_hours))}</span>` : ''}`).join(', ')}.` : '';
+  const l = x.levelling || {};
+  const tools = (x.tools || []).map((t) => t.cost !== null && t.cost !== undefined ? `a ${esc(t.name)} (${esc(moneyText(t.cost))})` : `a ${esc(t.name)} (no price known: not on the AH or at a vendor, so not in the cost)`).join(', ');
+  const cost = x.kind === 'gathering' || !x.crafts.length ? ''
+    : !l.planned ? `To get there: not planned (${esc(l.note || '')}).`
+    : l.total === null || l.total === undefined ? `To get there: the levelling path stops at ${esc(l.stuck_at || l.reached)}, before the ${esc(x.skill_needed)} these crafts need: no recipe you can buy gives a point past it.`
+    : `To get there: ${money(x.cost)}${l.total ? ` (levelling ${x.skill} → ${x.skill_needed}${l.to_find ? `, plus ${l.to_find} recipe${l.to_find === 1 ? '' : 's'} to find that only drop or come from quests` : ''})` : ` (your skill is enough)`}${tools ? `, plus ${tools}` : ''}.`;
+  return `<div class="altpart"><b>${esc(x.profession)}</b>${mine ? ` ${x.skill}` : ''} <span class="flag ${cls}" title="${esc(tip)}">${esc(label)}</span> ${amount}
+    <div class="hint">${sentence(x.note)} ${what} ${cost}</div></div>`;
+}
+// what this character gathers and which crafts it goes into (said, not added)
+function altFeeds(o) {
+  if (!(o.feeds || []).length) return '';
+  const by = {};
+  o.feeds.forEach((f) => (by[f.key] = by[f.key] || {f, mats: []}).mats.push(itemLink(f.item_id, f.material)));
+  return `<div class="hint" title="Not added: what you gather counts at what it sells for, and a craft at its profit after buying its materials, so the two add up without counting anything twice">What it gathers goes into: ${Object.values(by).map(({f, mats}) => `${esc(f.craft.replace(/^Craft /, ''))} (${esc(f.profession)}: ${mats.join(', ')})${f.held_back ? ' <span class="flag warn" title="This craft is held back by how many of this material the AH sells a day at your share. Gathering it yourself could let you make more: not counted">held back by the AH</span>' : ''}`).join('; ')}.</div>`;
+}
+const altPayback = (o) => o.weekly <= 0 ? '<span class="pill">–</span>'
+  : o.cost <= 0 ? '<span class="pill" title="Getting there costs no gold (or levelling earns some on the way)">at once</span>'
+  : o.payback_weeks < 1 ? '<span title="What getting there costs, divided by what it adds a week">under a week</span>'
+  : `<span title="What getting there costs, divided by what it adds a week">about ${num(o.payback_weeks, 0)} weeks</span>`;
+async function altsPanel() {
+  const hours = sessionStorage.getItem('altHours') || '';
+  let d;
+  try { d = await api(`/api/alts?hours=${encodeURIComponent(hours)}`); } catch (e) { return `<div class="panel"><h2>Alt planner</h2><div class="hint">Could not work it out: ${esc(e.message)}</div></div>`; }
+  const slot = (c) => c.free <= 0 ? '<span class="hint">Both primary slots are taken.</span>'
+    : (c.suggest || []).map((o, i) => `<div class="altpart"><b>${esc(o.professions.join(' + '))}</b>${i === 0 ? ' <span class="flag good" title="The most gold a week for this slot">best</span>' : ''}
+      <div class="hint">${esc(o.summary)}</div>${altFeeds(o)}</div>`).join('') || '<span class="hint">Nothing to suggest.</span>';
+  const chars = d.characters.map((c) => `<tr><td>${esc(c.name)}${c.me ? ' <span class="pill good" title="The character the app plans for">you</span>' : ''}<div class="hint">${c.level ? `level ${c.level}` : 'level not known'}</div></td>
+    <td class="textcell">${c.parts.map((x) => altPart(x, true)).join('') || '<span class="hint">No primary profession yet.</span>'}</td>
+    <td class="num">${money(c.weekly)}</td><td class="num">${money(c.cost)}</td>
+    <td class="textcell">${c.free > 0 ? `<div class="hint">${c.free === 1 ? 'One free slot' : 'Two free slots'}: what to take</div>` : ''}${slot(c)}</td></tr>`).join('');
+  const pairs = d.new_alt.map((o, i) => `<tr><td><b>${esc(o.professions.join(' + '))}</b>${i === 0 ? ' <span class="flag good" title="The most gold a week a new character can add">best</span>' : ''}</td>
+    <td class="num">${money(o.weekly)}</td><td class="num">${money(o.cost)}</td><td class="num">${altPayback(o)}</td>
+    <td class="textcell">${o.parts.map((x) => altPart(x, false)).join('')}${altFeeds(o)}</td></tr>`).join('');
+  const who = d.covered.map((h) => `${esc(h.profession)} (${esc(h.name)}, ${h.skill})`).join(', ');
+  const classic = d.classic_only.length ? `<div class="hint">⚠ ${esc(d.classic_only.map((g) => g.profession).join(' and '))} ${d.classic_only.length === 1 ? 'has' : 'have'} only WoW Classic yields so far (${d.classic_only.map((g) => `${esc(g.profession)}: ${esc(g.title)}, ${esc(moneyText(g.gph))} an hour by them`).join('; ')}): not confirmed for Forever, so the planner never counts ${d.classic_only.length === 1 ? 'it' : 'them'}. Reading their node pages on Wowhead Forever would change that.</div>` : '';
+  return `<div class="panel" id="alts"><h2>Alt planner <small>which professions another character should take, so your characters make more together</small></h2>
+    <div class="hint">Your characters${d.faction ? ` (${esc(d.faction)})` : ''} can mail each other and sell into one market: your share of each item's sales (Settings) is yours, not each character's. So a profession adds the most where none of them has it yet. Who has what: ${who || 'no primary professions found'}. None of them has: ${d.missing.length ? esc(d.missing.join(', ')) : 'every primary profession is covered'}.</div>
+    <div class="controls"><label class="chk" title="How many hours a week you would farm on a character with a gathering profession, at most ${num(d.max_hours, 0)}: a spot's gold an hour assumes about an hour a day, and the market only takes so much of what you gather. Crafting is counted per day, whatever you set here.">farming hours a week on each character <input id="ah" type="number" min="0" max="${d.max_hours}" step="1" value="${num(d.hours, 1)}" style="width:4em"></label></div>
+    ${classic}
+    <h3>Your characters <small>what each profession adds a week at full skill, and a free slot's best pick</small></h3>
+    <div class="tablewrap"><table class="alts"><colgroup><col class="c-who"><col class="c-parts"><col class="c-week"><col class="c-cost"><col class="c-slot"></colgroup><thead><tr><th title="Your characters on this faction, the one the app plans for first">Character</th><th title="Each primary profession: what it adds to your characters a week at full skill, from what, and what getting there costs">Professions</th><th class="num" title="All its professions together, a week, at full skill (crafting: profit a day × 7; gathering: gold an hour × your farming hours)">Adds a week</th><th class="num" title="Levelling its crafting professions from its skill to what the counted crafts need, plus the tools they need where they have a price; gathering levels as you gather">To get there</th><th title="A character with fewer than two primary professions: the profession that would add the most, given what your other characters have">Free slot</th></tr></thead><tbody>${chars}</tbody></table></div>
+    <h3>A new character <small>the best two primary professions to start with</small></h3>
+    ${pairs ? `<div class="tablewrap"><table class="alts alts-new"><colgroup><col class="c-who"><col class="c-week"><col class="c-cost"><col class="c-pay"><col class="c-parts"></colgroup><thead><tr><th title="The two primary professions, most gold a week first">Professions</th><th class="num" title="What the two add to your characters a week at full skill">Adds a week</th><th class="num" title="Levelling the crafting professions from skill 1 to what the counted crafts need, plus the tools they need where they have a price; gathering levels as you gather">To get there</th><th class="num" title="What getting there costs, divided by what it adds a week">Pays back in</th><th title="What each profession adds and why, and which crafts what it gathers goes into">Why</th></tr></thead><tbody>${pairs}</tbody></table></div>` : '<div class="empty">Nothing to suggest yet.</div>'}
+    <details class="how"><summary>How this is worked out</summary><div>The planner looks at your characters on this faction (from the ForeverMoneyBridge addon and TSM), because they can mail each other and sell into one market. Your share of each item's sales (Settings, ${num(STATE.settings.market_share * 100, 0)}%) is yours however many characters craft it, so what a profession adds depends on who already has it. <b>New crafts</b>: a crafting profession none of your characters has adds its three best crafts that sell at full skill (one per shared cooldown), the same figure as the Professions table's "At full skill", as profit a day × 7. <b>Its crafts</b>: on your characters, the one with the highest skill in a profession counts its crafts that way. <b>Second cooldown</b>: a crafting profession another of your characters has adds nothing from its ordinary crafts, but a cooldown belongs to the character, so its crafts with a cooldown of ${num(d.daily_cooldown_hours, 0)} hours or more (Transmute: Arcanite, Mooncloth, the Salt Shaker) can be made again on the second one, as far as the market takes more than the first character makes (the first is taken to use each cooldown on its best craft). A shorter cooldown (an hour) is paced by your own time, not the cooldown, so a second character adds nothing there. <b>Gathering</b>: a gathering profession none of your characters has adds its best spot backed by Forever data (the Gathering tab's gold an hour, which counts what you gather at what it sells for, within the market's daily sales) × the farming hours a week set above. A spot resting on WoW Classic yields is shown, labelled, and never counted; a gathering profession another character has adds nothing new (farm it there). Two gathering professions on one character count once, the better one: you farm one route at a time. <b>What it gathers goes into</b> names the crafts of your characters that use what this character gathers (Forever data on what each gathering profession gives); it is said, not added, since the gathered material is already counted at what it sells for and the craft at its profit after buying it. Not counted: the gap between buying a material and selling it, which crafting your own saves, and a craft held back by its material's AH supply that gathering it could lift (marked "held back by the AH"). <b>To get there</b>: the levelling planner's net cost (below) from the character's skill (1 for a new one) to the skill the counted crafts need, taken from its path to 300, with what the character gathers itself, and what your characters gather at full skill, counted at what it sells for; disenchanting is left out (a WoW Classic table), and its skill-up chances follow the WoW Classic rule, as on that panel. It assumes the character reaches the level each profession rank asks for. Tools the crafts need (a Philosopher's Stone, the Salt Shaker) are added at their price where it is known. Enchanting has no levelling path (enchantments make no item), and its enchantments and disenchanting are not counted. Gathering levels as you gather: no gold. <b>Pays back in</b>: the cost divided by what it adds a week. All at today's prices; your time to craft and to level is not counted. Secondary professions (Fishing, Cooking, First Aid) are open to every character and are not part of this.</div></details>
+  </div>`;
+}
+
 // ---------- done for today (done.py): tick a suggestion, the next best takes its place ----------
 const ROWS = {};
 const TICK_KINDS = new Set(['craft', 'vendor_flip', 'routine', 'cooldown', 'big_flip', 'farm', 'cash_ah', 'cash_vendor',
@@ -866,6 +936,7 @@ const VIEWS = {
       <div class="hint">${esc(d.note)} Yours: ${d.yours.length ? esc(d.yours.join(' and ')) : 'none detected'}.${d.rows.some(sameAsNow) ? ` <span class="yours-sample">Glowing gold border</span>: a profession of yours at its best, where more skill would add nothing.` : ''}</div>
       <div class="tablewrap"><table class="profs"><colgroup><col class="c-prof"><col class="c-now"><col class="c-full"><col class="c-good"><col class="c-cost"><col class="c-short"></colgroup><thead><tr><th title="Every profession, yours first">Profession</th><th class="num" title="With your skill today (only for professions you have)">Now</th><th class="num" title="Gathering: the best spot that only needs more skill. Crafting: the three best crafts at 300 that sell, with the gold for their ingredients">At full skill</th><th class="num" title="Optimistic: one sale today of each of its three best crafts at your realm's price, including ones that usually sell less than once a day">On a good day</th><th class="num" title="Crafting: the levelling planner's cost from your skill (or from 1) to 300; a minus means you would earn that much on the way">To get there</th><th title="A one-line verdict from the numbers on this row">In short</th></tr></thead><tbody>${rows}</tbody></table></div>
       <details class="how"><summary>How this is worked out</summary><div>Gathering professions: the best gathering spot by gold an hour, from the Gathering tab (Forever data first; a spot partly resting on WoW Classic loot tables is marked "Classic yields"). Node spots do not check your level: a high zone (Winterspring, Eastern Plaguelands, Felwood) needs a high level to farm safely. Crafting professions: the profit a day of the three best crafts that sell, from the Crafting tab, and the levelling planner below for the cost from your skill (or from skill 1 for one you don't have) to 300. One hour of farming a day is about its gold an hour a day, so the two kinds can be compared. Switching a profession means dropping one of yours and its skill: compare its "Now" with the new one's numbers and cost.</div></details></div>
+      ${await altsPanel()}
       ${await levellingPanel()}`;
   },
   async flips() {
@@ -1133,6 +1204,7 @@ function wireView() {
     $('#lt').onchange = (e) => { sessionStorage.setItem('levelTarget', e.target.value); render(); };
     $('#lde').onchange = (e) => { sessionStorage.setItem('levelDe', e.target.checked ? '1' : '0'); render(); };
   }
+  if (TAB === 'profs' && $('#ah')) $('#ah').onchange = (e) => { sessionStorage.setItem('altHours', e.target.value); render(); };
   if (TAB === 'craft') { $('#cp').onchange = (e) => { sessionStorage.setItem('craftProf', e.target.value); render(); }; $('#cd').onchange = (e) => { sessionStorage.setItem('craftDoable', e.target.checked ? '1' : ''); render(); }; }
   document.querySelectorAll('.sells-only').forEach((c) => c.onchange = (e) => { sessionStorage.setItem('sellsOnly', e.target.checked ? '1' : '0'); render(); });
   if (TAB === 'market') {

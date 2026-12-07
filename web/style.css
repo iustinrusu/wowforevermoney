@@ -379,6 +379,25 @@ table.profs .amt { white-space: nowrap; }
   table.profs th { white-space: normal; }
 }
 
+/* Alt planner (2026-12-07): each profession a short block, its explanation under it; on a wide screen the text
+   columns take the room and the gold columns stay narrow */
+.altpart + .altpart { margin-top: 8px; }
+.altpart .hint { margin: 2px 0 0; }
+table.alts td { vertical-align: top; }
+table.alts td.num { white-space: nowrap; }
+@media (min-width: 701px) {
+  table.alts { table-layout: fixed; width: 100%; }
+  table.alts col.c-who { width: 14%; } table.alts col.c-week, table.alts col.c-cost { width: 11%; }
+  table.alts col.c-parts { width: 36%; } table.alts col.c-slot { width: 28%; }
+  table.alts-new col.c-who { width: 16%; } table.alts-new col.c-pay { width: 10%; } table.alts-new col.c-parts { width: 52%; }
+  table.alts th { white-space: normal; }
+}
+/* phone cards: a cell of sentences reads left to right under its label, not squeezed to the right */
+@media (max-width: 700px) {
+  table.cardable > tbody > tr > td.textcell { display: block; text-align: left; }
+  table.cardable > tbody > tr > td.textcell::before { display: block; margin-bottom: 2px; }
+}
+
 /* NPC and mob names link to Wowhead (2026-11-20): normal text colour with a dotted underline, so they stay easy to read
    beside the quality-coloured item names */
 a.npc { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }

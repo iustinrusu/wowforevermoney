@@ -25,7 +25,7 @@ data first, anything from Classic history labelled as speculation, plain-languag
    are rising, "stop stocking" when they turn.
 6. **Recipe finder**: where each pattern comes from (vendor with limited stock and restock, drop, world drop, quest,
    reputation), what it costs on the AH vs the vendor, and which ones are worth buying before a phase.
-7. **Alt planner**: given your characters, which professions an alt should take to complement yours (e.g. an
+7. **Done 2026-12-07** (Professions tab, "Alt planner"; project log). **Alt planner**: given your characters, which professions an alt should take to complement yours (e.g. an
    Herbalism + Alchemy alt for weekly raid consumables, or Mining to feed Thorium/Arcane Crystal), with expected
    weekly income.
 8. **Raid-week rhythm**: from price history by weekday, when consumables and mats sell best (before raid nights)

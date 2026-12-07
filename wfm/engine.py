@@ -912,6 +912,7 @@ class Engine:
                 cap = sold_per_day(self.price(m['item_id'])) * self.share / m['count']
                 if cap < crafts_uncapped:
                     crafts_uncapped, mat_limit = cap, m['name']
+        market_crafts = crafts_uncapped     # what the market (and the ingredients' markets) take a day at your share
         per_cooldown = cooldown_per_day(r)
         if per_cooldown is not None and per_cooldown < crafts_uncapped:
             crafts_uncapped, mat_limit = per_cooldown, None
@@ -1028,6 +1029,8 @@ class Engine:
                     # "profit a day doesnt make sense on items that have cds, profit is only on craft day")
                     'cooldown_limits': per_cooldown is not None and crafts_day >= per_cooldown * 0.999,
                     'cooldown_group': getattr(r, 'cooldown_group', '') or None,
+                    # before the cooldown's limit: how many more a second character could sell (altplanner.py)
+                    'market_crafts_day': round(market_crafts, 3),
                     'cooldown_shared_with': sum(1 for x in self.gd.recipes if x is not r and getattr(r, 'cooldown_group', '')
                                                 and getattr(x, 'cooldown_group', '') == r.cooldown_group)}))
 

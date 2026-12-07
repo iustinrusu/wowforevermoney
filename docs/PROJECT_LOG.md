@@ -24,6 +24,30 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 Alt planner (strategy item 7): what a profession adds depends on who already has it.** `wfm/altplanner.py`,
+  `/api/alts`, Professions tab panel "Alt planner" (between the Professions table and the levelling planner). Your
+  characters on the faction can mail each other and sell into one market, and the market share (Settings) is yours, not
+  each character's. So: a crafting profession none of them has adds its three best crafts at full skill (the advisor's
+  "At full skill", a day x 7); one another character has adds only its crafts with a cooldown of 20 hours or more, as
+  far as the market takes more than the first character makes (the first is taken to use each cooldown on its best
+  craft; craft rows now carry `market_crafts_day`, what the market and the ingredients' markets take before the
+  cooldown's limit); a gathering profession none has adds its best Forever-backed spot x the farming hours a week
+  (a control on the panel, 7 and at most 7: the gold an hour assumes about an hour a day of the market); one another
+  character has adds nothing new; two on one character count once (one route at a time); a spot resting on Classic
+  yields is shown, labelled, never counted. The first of your characters with a profession is the one with the most
+  skill (you first on a tie). Cost: the levelling planner's cumulative cost on its path to 300, from the character's
+  skill (1 for a new one) to the skill the counted crafts need, with what the character gathers and what your
+  characters gather at 300 at its sale price, without disenchanting (a Classic table); plus the tools those crafts need
+  where they have a price (Salt Shaker, Arclight Spanner; a Philosopher's Stone has none: listed, not counted).
+  Claude's choices, with the reason: a shorter cooldown (Elemental Fire's 10 minutes, the hourly Gold and Truesilver
+  transmutes) adds nothing on a second character, since your own time sets their pace; a second gatherer of the same
+  kind adds nothing, since the market for what it gathers is already taken by the first; "What it gathers goes into"
+  names the crafts fed (Engine.gathered, mob materials left out) but adds nothing, as the material is already counted
+  at its sale price and the craft at its profit after buying it. Considered and not done: the buy-sell gap that
+  crafting your own materials saves (small, and it would need what the alt gathers against what the crafts use); a
+  craft held back by its material's AH supply that gathering could lift (marked "held back by the AH", not counted);
+  your time to craft and to level.
+
 - **2026-12-07 Rows for objects you open (checklist B9; the brief: "add a farming row for objects you open in the
   world, such as the Shellfish Trap").** Gathering, "Chests & traps" (`Engine.object_spots`, kind `object_spot`): one
   row per object that is not a herb or ore node or a fishing pool, from Wowhead Forever counts only
@@ -1101,6 +1125,21 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** Alt planner (strategy item 7; Decisions). On the real data (four Horde characters: the main with
+  Leatherworking 300 and Skinning 300, alts with Alchemy 150 + Herbalism 6, Mining 1, Enchanting 42): none of them has
+  Blacksmithing, Engineering or Tailoring. Best new character: Leatherworking + Tailoring, about 310g a week (a second
+  Salt Shaker 102g; Tailoring's Mooncloth, Inferno Gloves and Robe of Winter Night 207g), 173g to get there, back in
+  under a week; then Alchemy + Tailoring 297g (a second transmute: Arcanite 89g a week). Best pick for the two free
+  slots: Tailoring (207g a week, 143g). The Alchemy alt at full skill: about 519g a week (mostly Elemental Fire), 11g
+  to level from 150. Herbalism and Mining have only Classic yields (Felwood about 25g 90s, Mount Hyjal 58g an hour by
+  them): shown, never counted. The levelling paths take about 6 seconds (26 runs, fewer since only a gathering that
+  gives one of a profession's materials is passed on); worked out once per recalculation, in the background after it
+  (`App._warm_alts`). Tests: 27 new (`tests/test_altplanner.py`) and `market_crafts_day` in the engine's cooldown test;
+  525 pass. Checked on a side copy of the app (port 8766 with its own lock port and a copy of data/, nothing written
+  into the game folder; the user's copy on 8765 left running): the panel, the hours control (3 hours: Skinning 26g 73s
+  a week), wide and 375 px pictures, no console errors; `tools/screenshots.py check`: 26 views, no problems. No
+  downloads.
 
 - **2026-12-07** Rows for objects you open (checklist B9 done; Decisions). `wowhead_items.opened_objects`,
   `Engine.object_spots` (kind `object_spot`, in `HOURLY_KINDS`, Top picks rule, "with your own materials" rates, the

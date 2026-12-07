@@ -13,6 +13,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import anomalies, audit, classicmobs, coverage
 from . import advisor as advisor_mod
+from . import altplanner as altplanner_mod
 from . import done as done_mod
 from . import niches as niches_mod
 from . import sniper as sniper_mod
@@ -22,7 +23,7 @@ from . import markets as markets_mod
 from . import valuation as valuation_mod
 from . import profile as profile_mod
 from .alerts import EventLog, desktop_notify, diff_runs
-from .engine import Engine
+from .engine import MOB_KINDS, Engine
 from .history import KEEP_DAYS, History, fetch_seed
 from .paths import DATA, ROOT, WEB, GamePaths, find_wow_dir
 from .pricing import ah_sell, fmt_money, proceeds
@@ -72,6 +73,8 @@ class App:
         self.tips = self._load_tips()
         self.swings: dict[int, dict] = {}       # values that swing, the last 24 hours (anomalies.swings)
         self._values_prev: dict | None = None   # the last price update's values, to compare with
+        self._alts_lock = threading.Lock()      # the alt planner's levelling paths, worked out once per recalculation
+        self._alts_for = None
 
     # ---------- compute ----------
     def _load_tips(self) -> dict:
@@ -120,6 +123,7 @@ class App:
             self._write_prices(result, settings)
             self.tips = self._load_tips()
         log(f'Recomputed ({reason}) in {time.time() - t:.1f}s: {len(result["opportunities"])} opportunities')
+        threading.Thread(target=self._warm_alts, daemon=True, name='alt planner').start()
         if events:
             self.events.add(events)
             alerts = settings.get('alerts') or {}
@@ -469,6 +473,67 @@ class App:
                     x.update(self._item_ref(o.item_id))
         return out
 
+    def alts(self, qs=None) -> dict:
+        """Alt planner (strategy item 7, altplanner.py): which primary professions another character should take to
+        add to what your characters already make, with the gold a week it adds and the cost to get there. The levelling
+        paths behind the costs are worked out once per recalculation (a few seconds) and kept."""
+        qs = qs or {}
+        s = self.effective_settings()[0]
+        try:
+            hours = float((qs.get('hours') or [''])[0] or altplanner_mod.MAX_HOURS)
+        except ValueError:
+            hours = altplanner_mod.MAX_HOURS
+        w = self.world
+        with self._alts_lock:
+            res = self.result or {}
+            eng = Engine(w, s)
+            if self._alts_for is not res:
+                items = w.gamedata.items if w.gamedata else {}
+                # what each gathering profession gives (Forever data); cloth, meat and elementals come from mobs
+                gathered = {i: ps for i, ps in eng.gathered().items()
+                            if not ((it := items.get(i)) and it.class_id == 7 and it.subclass_id in MOB_KINDS)}
+                uses: dict[str, set] = {}
+                for r in (w.gamedata.recipes if w.gamedata else []):
+                    uses.setdefault(r.profession, set()).update(m for m, _ in r.reagents)
+                self._alts_for, self._alts_lev, self._alts_gathered, self._alts_uses = res, {}, gathered, uses
+            cache, gathered, uses = self._alts_lev, self._alts_gathered, self._alts_uses
+
+            def levelling(prof, skill, gathers, caps, known):
+                # only the gathering that gives one of the profession's materials can change its path
+                gathers = frozenset(g for g in gathers if any(g in gathered.get(m, ()) for m in uses.get(prof, ())))
+                k = (prof, skill, gathers, caps, known)
+                if k not in cache:
+                    e = Engine(w, {**s, 'professions': {g: 300 for g in gathers}, 'level': 60,
+                                   'profession_caps': dict(caps)})
+                    cache[k] = e.levelling(prof, skill, known=set(known), crafts=[], use_de=False)
+                return cache[k]
+
+            def tool_cost(iid):
+                q = eng.cheapest(iid) if iid else None
+                return q.value if q else None
+            kc = getattr(w, 'known_crafts', None) or {}
+            chars = altplanner_mod.roster((w.profile or {}).get('characters') or {}, self.character(),
+                                          s.get('professions') or {})
+            known = {c['name']: kc.get(c['name']) or next(
+                (v for k, v in kc.items() if c['name'] and k.split(' ')[0] == c['name'].split(' ')[0]), set())
+                for c in chars}
+            out = altplanner_mod.build(chars, res.get('opportunities', []), hours, levelling, tool_cost, gathered, known)
+        # each craft's and material's item, so the page can link their names to Wowhead
+        options = out['new_alt'] + [o for c in out['characters'] for o in c.get('suggest') or []]
+        parts = [x for o in options for x in o['parts']] + [x for c in out['characters'] for x in c['parts']]
+        for x in parts:
+            for c in x['crafts']:
+                c.update(self._item_ref(c.get('item_id')))
+        out['faction'] = ((w.profile or {}).get('characters') or {}).get(self.character(), {}).get('faction')
+        return out
+
+    def _warm_alts(self):
+        """Work out the alt planner's levelling paths after a recalculation, so the Professions tab opens at once."""
+        try:
+            self.alts()
+        except Exception:
+            log('Alt planner:\n' + traceback.format_exc())
+
     def _item_ref(self, iid: int) -> dict:
         """An item's id, name and quality, for a link to its Wowhead page on the page."""
         it = self.world.gamedata.items.get(iid) if self.world.gamedata and iid else None
@@ -735,6 +800,8 @@ def make_handler(app: App):
                     return self._json(app.professions())
                 if url.path == '/api/levelling':
                     return self._json(app.levelling(qs))
+                if url.path == '/api/alts':
+                    return self._json(app.alts(qs))
                 if url.path == '/api/investments':
                     return self._json(app.investments())
                 if url.path == '/api/inventory':

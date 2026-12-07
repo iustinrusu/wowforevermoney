@@ -109,6 +109,7 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/engine.py` | all opportunity calculations and top-pick sections |
 | `wfm/levelling.py` | levelling planner: cheapest whole path between two skills (which recipes to learn, then each point; AH, vendor, disenchant back; shopping list) |
 | `wfm/advisor.py` | profession advisor (Professions tab): each profession now, at full skill, cost to get there |
+| `wfm/altplanner.py` | alt planner (Professions tab): which professions another character should take, given who already has what; gold a week added, cost to get there |
 | `wfm/everloot.py` | Everloot drop rates (player uploads, CC BY-SA): cross-checked against Wowhead on Data health |
 | `wfm/niches.py` | Niches tab: items that sell every day, are thinly listed, and you can supply |
 | `wfm/gatherlite.py` | GatherLite's Forever node and pool positions per zone (UiMap tables), compared with QuestieDB |

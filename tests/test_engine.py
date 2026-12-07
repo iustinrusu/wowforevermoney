@@ -370,6 +370,9 @@ class EngineTests(unittest.TestCase):
         o2 = Engine(make_world(thin, [arcanite]), dict(SETTINGS, gold=100)).crafts()[0]
         self.assertAlmostEqual(o2.units_day, 0.2)
         self.assertFalse(o2.detail['cooldown_limits'])
+        # what the market takes before the cooldown's limit, for the alt planner's second cooldown (2026-12-07)
+        self.assertAlmostEqual(o.detail['market_crafts_day'], 500 * 0.2)
+        self.assertAlmostEqual(o2.detail['market_crafts_day'], 0.2)
         arcanite.cooldown_ms = 1500                                   # a global cooldown is not a limit
         o = Engine(make_world(prices, [arcanite]), dict(SETTINGS, gold=100)).crafts()[0]
         self.assertNotIn('cooldown', o.flags)
