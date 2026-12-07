@@ -681,7 +681,9 @@ class App:
                     action += ': ' + ', '.join(c['name'] for c in v.contents[:3]) + (', and more' if len(v.contents) > 3 else '')
                 if v.disenchant and 'disenchant_more' in v.flags:
                     d = v.disenchant
-                    action += (f"; or disenchant it: about {fmt_money(d['value'])} each (Classic table, estimate"
+                    action += (f"; or disenchant it: about {fmt_money(d['value'])} each ("
+                               + (f"Wowhead Forever, disenchanted {d['times']:,} times" if d.get('forever')
+                                  else 'Classic table, estimate')
                                + ('' if d['can'] else f", needs Enchanting {d['skill']}") + ')')
                 worth = valuer.worth_for(iid, n)      # a capped craft: crafted worth only for what a day takes
                 total += worth

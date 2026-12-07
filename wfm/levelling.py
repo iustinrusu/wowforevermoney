@@ -15,7 +15,8 @@ What you get back for a product is the best of three, per unit:
     made a route look like it earns gold: Living Shoulders 255-257 "earned" 61g from 2 sales at 37g, one every 3-4
     days (the user: "slow sells should not rank that high in the algorithm deciding best route")
   - a vendor
-  - disenchanting it, valued from ForeverRecipes' WoW Classic table (labelled; only when one of your characters has
+  - disenchanting it, valued from Wowhead Forever counts where the product's page is read, else ForeverRecipes' WoW
+    Classic table (labelled; only when one of your characters has
     the Enchanting skill for it, and only if you leave "count disenchanting" on)
 A recipe's learning cost (trainer fee or recipe item) is paid once, the first time the path uses it.
 
@@ -78,6 +79,7 @@ class Option:
     mats: list = field(default_factory=list)   # [(item id, count, copper each, own material?)]
     de_value: int = 0        # copper per craft if disenchanted (Classic table); counted only if de_can
     de_can: bool = False     # one of your characters has the Enchanting skill to disenchant it
+    de_forever: bool = False  # the value is Wowhead Forever counts (the product's page), not the Classic table
     find: str = ''           # can't be bought with gold now: 'drop', 'quest', 'vendor' (another currency), 'unknown'
     ah_per_day: float = 0.0  # products your share sells a day on the AH (units): under 1 is a slow sale, said on the page
     learn_wait: bool = False  # its pattern is not listed on your realm now (priced from a market value): may take a wait
@@ -265,7 +267,8 @@ def plan(options: list[Option], skill: int, target: int = MAX_SKILL, known: set[
                           'per_craft': o.ingredients - resale(o, 1.0, use_de)[0],
                           'ingredients': o.ingredients, 'mats_cost': crafts * o.ingredients, 'back': back,
                           'back_how': how, 'channels': {'AH': o.ah_value, 'vendor': o.vendor_value,
-                                                        'disenchant': o.de_value, 'disenchant_can': o.de_can},
+                                                        'disenchant': o.de_value, 'disenchant_can': o.de_can,
+                                                        'disenchant_forever': o.de_forever},
                           'ah_cap': o.ah_cap, 'ah_per_day': o.ah_per_day,
                           'learn_wait': o.learn_wait and r not in known and fee > 0})
             if pending:

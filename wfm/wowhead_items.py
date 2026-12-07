@@ -368,6 +368,25 @@ def opened_objects(data: dict) -> dict[int, dict]:
     return _sources(data, ('contained-in-object',), 'object', 'objects', ('contains',))
 
 
+def disenchants(data: dict) -> dict[int, dict]:
+    """item id -> what disenchanting one gives in Forever, from its Wowhead Forever page's Disenchanting tab (checklist
+    B15, the user: "Yes, use them", 2026-12-07): {'times': disenchanted N times, 'items': {material: expected quantity
+    per disenchant}, 'counts': {material: (count, out of)}, 'read', 'small_sample'}. Glowstar Rod, disenchanted 59
+    times: Greater Eternal Essence 46 (1-3 each), Illusion Dust 12, Large Brilliant Shard 1. Rows from fewer than
+    MIN_LOOTED disenchants were never kept, so a page needs at least that many; under SOLID it is a small sample."""
+    out = {}
+    for iid, page in ((data or {}).get('items') or {}).items():
+        tab = (page.get('tabs') or {}).get('disenchanting')
+        rows = [r for r in ((tab or {}).get('rows') or []) if r.get('outof', 0) > 0]
+        if not rows or tab.get('kind') != 'item':
+            continue
+        times = max(r['outof'] for r in rows)
+        out[int(iid)] = {'times': times, 'read': page.get('read', ''), 'small_sample': times < SOLID,
+                         'items': {r['id']: r['count'] / r['outof'] * avg_stack(r) for r in rows},
+                         'counts': {r['id']: (r['count'], r['outof']) for r in rows}}
+    return out
+
+
 def as_skinning(data: dict) -> dict:
     """Item pages' "Skinned from" tabs in the skinning snapshot's shape (skinning.py), so they feed skinning spots."""
     items = {}

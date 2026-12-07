@@ -16,7 +16,7 @@ is yours, not each character's. So what a profession adds depends on who already
 Two gathering professions on one character count once, the better one: you farm one route at a time.
 The cost: the levelling planner's net cost from the character's skill (1 for a new alt) to the skill the counted crafts
 need (its cumulative cost on the path to 300), with what the character (or your characters at full skill) gathers counted
-at what it sells for, and no disenchanting (a WoW Classic table); plus the tools those crafts need where they have a
+at what it sells for, and no disenchanting (a WoW Classic table for most items); plus the tools those crafts need where they have a
 price. Gathering professions level as you gather: no gold.
 """
 from __future__ import annotations
@@ -30,7 +30,8 @@ PRIMARY = advisor.PRIMARY
 GATHERING = tuple(advisor.GATHERING)
 DAILY_COOLDOWN_HOURS = 20          # a cooldown of about a day or more: a second character makes it again
 MAX_HOURS = 7.0                    # farming hours a week counted per character (about an hour a day)
-CLASSIC_ROWS = {'classic_disenchant', 'classic_unconfirmed', 'classic_yields'}
+# rows the planner never counts: a WoW Classic table, or Forever disenchant counts from a small sample (2026-12-07)
+CLASSIC_ROWS = {'classic_disenchant', 'classic_unconfirmed', 'classic_yields', 'disenchant_small_sample'}
 TOP_PAIRS = 8
 TOP_SLOT = 3
 

@@ -150,6 +150,25 @@ class TableTests(unittest.TestCase):
         self.assertAlmostEqual(mob['items'][CLOTH], 0.375)             # 100 kills < 617, but the page was cut
         self.assertEqual(mob['from_item_pages'], {CLOTH})
 
+    def test_disenchanting_tabs_survive_the_import_and_are_read_back(self):
+        """Checklist B15 (2026-12-07): an item page's Disenchanting tab (Glowstar Rod, disenchanted 59 times)."""
+        ROD, ESSENCE, DUST_, SHARD = 15281, 16203, 16204, 14344
+        data, saved, problems = wi.merge({}, {f'item={ROD}': page('Glowstar Rod', {'disenchanting': {
+            'kind': 'item', 'note': 'This item has been disenchanted 59 times.', 'rows': [
+                row(ESSENCE, 46, 59, stack={'1': 50.0, '2': 34.783, '3': 15.217}), row(DUST_, 12, 59),
+                row(SHARD, 1, 59)]}}, read='2026-12-07')})
+        self.assertEqual((saved, problems), ([f'item={ROD}'], []))
+        de = wi.disenchants(data)[ROD]
+        self.assertEqual((de['times'], de['small_sample'], de['read']), (59, False, '2026-12-07'))
+        # 46 of 59 with stacks of 1-3 (1.652 on average): 1.288 a disenchant
+        self.assertAlmostEqual(de['items'][ESSENCE], 46 / 59 * 1.65217, places=3)
+        self.assertAlmostEqual(de['items'][DUST_], 12 / 59)
+        self.assertEqual(de['counts'][SHARD], (1, 59))
+        few, _, _ = wi.merge({}, {f'item={ROD}': page('Glowstar Rod', {'disenchanting': {'kind': 'item', 'rows': [
+            row(ESSENCE, 10, 13)]}})})
+        self.assertTrue(wi.disenchants(few)[ROD]['small_sample'])          # 13 disenchants < 50
+        self.assertEqual(wi.disenchants(self.data), {})                    # no page with the tab: nothing
+
     def test_skinning_rows_join_the_skinning_snapshot(self):
         data, _, _ = wi.merge({}, {str(HIDE): page('Heavy Hide', {'skinned-from': {'kind': 'npc', 'rows': [
             row(MOB_A, 20, 400, name='Mob A', minlevel=30, maxlevel=31, location=[400])]}})})

@@ -24,6 +24,18 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 Disenchanting uses Wowhead Forever counts where an item's page has them (the user: "Yes, use them",
+  checklist B15).** Item pages read by hand carry a Disenchanting tab: what players got from each disenchant in
+  Forever. `Engine.disenchant` takes those counts first (`wowhead_items.disenchants`; marked "Wowhead Forever" and
+  "disenchanted N times"), and ForeverRecipes' WoW Classic table only for items without them (still "Classic table",
+  never a Top pick, decision C10). A Forever "craft and disenchant it" row is flagged `forever_disenchant` and may
+  reach Top picks and the plan; under 50 disenchants (`SOLID`) it is `disenchant_small_sample` ("few disenchants
+  seen") and stays out of Top picks, the plan and the alt planner, as small mob samples do. The Enchanting skill needed
+  is still the Classic rule (estimated). Kept as before: disenchanting is shown beside the other ways to turn an item
+  into gold, never chosen as the best way (it needs an enchanter with the skill; making Forever-backed disenchanting a
+  channel would be a separate decision). Data health "Disenchanting: Classic table vs Forever counts" compares the two
+  at today's prices where both exist (agree within 25%).
+
 - **2026-12-07 Alt planner: a better Classic spot is shown beside the Forever one that counts.** Since the amber
   chunks (main e167e1b, 24f65ab), Mining's only Forever-backed spot is Teldrassil (1g 15s an hour), and the planner
   counted it (8g 9s a week at 7 hours) but no longer showed Mount Hyjal by Classic yields (58g an hour), which the
@@ -1159,6 +1171,21 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** (third part) Disenchanting from Wowhead Forever counts (Decisions; checklist B15 done).
+  `wowhead_items.disenchants`, `Engine.disenchant` (Forever first: `forever`, `times`, `small_sample`, per material
+  `count`/`outof`), `Engine.forever_disenchants`, flags `forever_disenchant` and `disenchant_small_sample` (out of Top
+  picks, the plan and the alt planner; doubt 0.8), levelling `de_forever` (the Back column says "Forever" or
+  "Classic"), My bags' "or disenchant it" says where the number comes from, Data health check
+  (`audit.disenchant_check`, `DE_AGREE` 25%); page: flag labels, item details and craft-row pills "Wowhead Forever"
+  (with "few seen") or "Classic table", per material "in N of M", the levelling checkbox text, the alt planner's and
+  the item-interactions wording, README. On the real data 11 read items have Forever disenchant counts, 1 with 50+:
+  Glowstar Rod, about 5g 22s a disenchant by Forever counts (Greater Eternal Essence 1.29, Illusion Dust 0.29, Large
+  Brilliant Shard 0.02) against 4g 61s by the Classic table (13% apart: they agree). None of the 11 is crafted, so no
+  craft-and-disenchant row changed yet. Tests: 4 new (the counts replace the table; a Forever row can be a Top pick
+  unless few were seen; Data health agree and differ; the tab survives the import); 553 pass.
+  `tools/screenshots.py check --no-shots`: 26 views, no problems; Glowstar Rod's details checked in the browser pane,
+  no console errors.
 
 - **2026-12-07** (second part) Wowhead reading session 12 (to-do C1; the user: "Yes, start it"). 20 pages, 2 minutes
   apart, no block: the reading queue's top 19 and the Stonescale Eel Swarm pool (no Forever pool loot yet). Ids and

@@ -410,7 +410,9 @@ class DisenchantTests(unittest.TestCase):
     """Disenchanting from ForeverRecipes' Classic table (the user's yes to a labelled fallback, 2026-11-19)."""
     GREEN, DUST, ESSENCE_, CLOTH = 4240, 10940, 10938, 2996
 
-    def world(self, enchanting=None):
+    def world(self, enchanting=None, forever=None):
+        """forever: (times disenchanted, [(material, count, stack spread or None)]): the product's Wowhead Forever page
+        with a Disenchanting tab."""
         from wfm.foreverrecipes import ForeverRecipesData
         gd = GameData(build='test')
         green = Item(id=self.GREEN, name='Woolen Bag Thing', quality=2, item_level=12, req_level=7, sell_price=100,
@@ -427,11 +429,64 @@ class DisenchantTests(unittest.TestCase):
                              'regionMarketValue': mb, 'regionSoldPerDay': spd, 'regionSalePercent': 0.5}
         prices = {self.DUST: p(1000, 300), self.ESSENCE_: p(2000, 200), self.CLOTH: p(300, 500), self.GREEN: p(400, 5)}
         chars = {'Enchy-PvP': {'professions': {'Enchanting': {'rank': enchanting}}}} if enchanting else {}
+        pages = {}
+        if forever:
+            times, mats = forever
+            pages = {'items': {str(self.GREEN): {'name': 'Woolen Bag Thing', 'read': '2026-12-07', 'tabs': {
+                'disenchanting': {'kind': 'item', 'note': f'This item has been disenchanted {times} times.', 'rows': [
+                    {'id': m, 'count': c, 'outof': times, **({'stack': st} if st else {})} for m, c, st in mats]}}}}}
         w = SimpleNamespace(gamedata=gd, prices=prices, questie=QuestieDB(), angler=None, forever_recipes=fr,
-                            skillup=SkillUpData(thresholds={2385: [1, 40, 60, 80]}), profile={'characters': chars})
+                            skillup=SkillUpData(thresholds={2385: [1, 40, 60, 80]}), profile={'characters': chars},
+                            forever_pages=pages)
         s = {'gold': 1000, 'ah_cut': 0.05, 'market_share': 0.2, 'faction': 'H', 'min_sold_per_day': 0.5,
              'professions': {'Tailoring': 100}, 'sale_price_basis': 'realm'}
         return Engine(w, s)
+
+    def test_forever_counts_replace_the_classic_table(self):
+        """Checklist B15 (the user: "Yes, use them", 2026-12-07): the product's Wowhead Forever page says what players
+        got from each disenchant; the Classic table is the fallback."""
+        # 100 disenchants: Strange Dust in 90 (stacks of 1 or 2, half each: 1.5), Lesser Magic Essence in 10
+        e = self.world(enchanting=3, forever=(100, [(self.DUST, 90, {'1': 50, '2': 50}), (self.ESSENCE_, 10, None)]))
+        d = e.disenchant(self.GREEN)
+        # 0.9 x 1.5 x 950 + 0.1 x 1,900 = 1,282.5 + 190
+        self.assertEqual(d['value'], 1472)
+        self.assertTrue(d['forever'])
+        self.assertFalse(d['small_sample'])
+        self.assertEqual(d['times'], 100)
+        self.assertIn('Wowhead Forever: disenchanted 100 times', d['source'])
+        dust = next(m for m in d['mats'] if m['item_id'] == self.DUST)
+        self.assertEqual((dust['count'], dust['outof'], dust['per_de']), (90, 100, 1.35))
+        self.assertEqual((d['skill'], d['can']), (1, True))               # the skill is still the Classic rule
+        self.assertFalse(self.world(enchanting=3).disenchant(self.GREEN)['forever'])      # no page: the table
+
+    def test_a_forever_craft_and_disenchant_row_can_be_a_top_pick_unless_few_were_seen(self):
+        e = self.world(enchanting=3, forever=(100, [(self.DUST, 90, {'1': 50, '2': 50}), (self.ESSENCE_, 10, None)]))
+        rows = {o.key: o for o in e.crafts()}
+        o = rows['craft_de:2385']
+        self.assertIn('forever_disenchant', o.flags)
+        self.assertNotIn('classic_disenchant', o.flags)
+        self.assertEqual(o.profit_unit, 1472 - 300)
+        top = e.top_picks(list(rows.values()))
+        self.assertIn('craft_de:2385', top['now'] + top['slow'] + top['level_up'])
+        few = self.world(enchanting=3, forever=(30, [(self.DUST, 27, {'1': 50, '2': 50}), (self.ESSENCE_, 3, None)]))
+        rows = {o.key: o for o in few.crafts()}
+        self.assertEqual({'forever_disenchant', 'disenchant_small_sample'} & set(rows['craft_de:2385'].flags),
+                         {'forever_disenchant', 'disenchant_small_sample'})
+        top = few.top_picks(list(rows.values()))
+        self.assertNotIn('craft_de:2385', top['now'] + top['slow'] + top['level_up'])
+
+    def test_data_health_compares_the_classic_table_with_forever_counts(self):
+        from wfm import audit
+        e = self.world(enchanting=3, forever=(100, [(self.DUST, 90, {'1': 50, '2': 50}), (self.ESSENCE_, 10, None)]))
+        c = audit.disenchant_check(e.w, e)
+        # Forever 1,472 a disenchant against the table's 1,710: 16% apart, within 25%
+        self.assertEqual(c['status'], 'pass')
+        self.assertIn('Woolen Bag Thing (100 disenchants): Forever 14s 72c a disenchant', c['examples'][0])
+        e = self.world(enchanting=3, forever=(100, [(self.DUST, 50, None)]))       # 0.5 x 950 = 475: far below
+        c = audit.disenchant_check(e.w, e)
+        self.assertEqual(c['status'], 'warn')
+        self.assertIn('Classic table 17s 10c', c['examples'][0])
+        self.assertIn('more by 260%', c['examples'][0])
 
     def test_value_and_who_can_do_it(self):
         e = self.world(enchanting=3)
