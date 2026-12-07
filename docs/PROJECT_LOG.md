@@ -1136,10 +1136,10 @@ moved into `forever-data-next.md`.
   them): shown, never counted. The levelling paths take about 6 seconds (26 runs, fewer since only a gathering that
   gives one of a profession's materials is passed on); worked out once per recalculation, in the background after it
   (`App._warm_alts`). Tests: 27 new (`tests/test_altplanner.py`) and `market_crafts_day` in the engine's cooldown test;
-  525 pass. Checked on a side copy of the app (port 8766 with its own lock port and a copy of data/, nothing written
-  into the game folder; the user's copy on 8765 left running): the panel, the hours control (3 hours: Skinning 26g 73s
-  a week), wide and 375 px pictures, no console errors; `tools/screenshots.py check`: 26 views, no problems. No
-  downloads.
+  535 pass, with main's chests & traps. Checked on a side copy of the app (port 8766 with its own lock port and a
+  copy of data/, nothing written into the game folder; the user's copy on 8765 left running): the panel, the hours
+  control (3 hours: Skinning 26g 73s a week), wide and 375 px pictures, no console errors; `tools/screenshots.py
+  check`: 26 views, no problems. The user's copy shows the panel after its next restart. No downloads.
 
 - **2026-12-07** Rows for objects you open (checklist B9 done; Decisions). `wowhead_items.opened_objects`,
   `Engine.object_spots` (kind `object_spot`, in `HOURLY_KINDS`, Top picks rule, "with your own materials" rates, the
