@@ -1076,6 +1076,13 @@ moved into `forever-data-next.md`.
 
 ## Change log
 
+- **2026-12-07** A mob row's "Times looted in Forever" shows both samples (the user: "Times looted label first").
+  Since 2026-12-06 it was the biggest count behind any drop (Plague Monstrosity 398, the Essence of Water page),
+  while the other drops come from the mob's own page (75). `wowhead_items._bigger_samples` keeps `own_looted`; the
+  engine passes it; the details read "4,023 (its own page: 617)" with a "two samples" hover saying which count is
+  which. Tests: the two counts in the sample tests; 498 pass. Checked in the browser on a fresh app copy (the user's
+  had been closed): Toxic Horror's details show the line, no console errors.
+
 - **2026-12-06** (fourth part) Per drop, the page with more kills wins (Decisions). `wowhead_items._bigger_samples`
   (mob drops and node yields), `from_item_pages`; engine drop rows `item_page`; the mob row's details mark those drops
   "item page" with a hover and a sentence under the table; "How this is worked out" for mob farming and nodes. On the

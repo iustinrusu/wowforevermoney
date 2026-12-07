@@ -129,6 +129,7 @@ class TableTests(unittest.TestCase):
         self.assertAlmostEqual(mob['items'][CLOTH], 0.375)
         self.assertEqual(mob['from_item_pages'], {ESSENCE, CLOTH})
         self.assertEqual((mob['looted'], mob['small_sample'], mob['read']), (398, False, '2026-11-14'))
+        self.assertEqual(mob['own_looted'], 75)                        # shown beside it: "398 (its own page: 75)"
 
     def test_the_mobs_own_page_wins_when_its_sample_is_bigger(self):
         ESSENCE = 7080
@@ -140,7 +141,7 @@ class TableTests(unittest.TestCase):
         self.assertAlmostEqual(mob['items'][ESSENCE], 85 / 617)
         # Mageweave Cloth: the item page saw it in 100 kills, the mob's own page in 617 kills never did: left out
         self.assertNotIn(CLOTH, mob['items'])
-        self.assertEqual((mob['from_item_pages'], mob['looted']), (set(), 617))
+        self.assertEqual((mob['from_item_pages'], mob['looted'], mob['own_looted']), (set(), 617, 617))
 
     def test_a_drop_the_mobs_cut_page_may_not_show_is_kept_from_the_item_page(self):
         many = [row(30000 + i, 100 - i, 617) for i in range(wi.MAX_ROWS)]   # the tab keeps MAX_ROWS rows at most

@@ -1452,7 +1452,8 @@ class Engine:
                 gph=None if {'elite', 'dungeon'} & set(flags) else int(value * pace),
                 doable=can_kill, needs=needs, profession=None, preferred=False, flags=flags,
                 detail={'npc': npc, 'zone': zname, 'zone_id': zone, 'levels': f'{lo or "?"}-{hi or "?"}',
-                        'classification': cls, 'looted': m['looted'], 'drops': drops[:12],
+                        'classification': cls, 'looted': m['looted'], 'own_looted': m.get('own_looted'),
+                        'drops': drops[:12],
                         'drop_value': int(drop_value), 'skin_value': int(skin_value), 'can_skin': can_skin,
                         'coins': coins, 'own_page': bool(m['complete']), 'health': facts.get('health'),
                         # gold an hour from drops you get at least once an hour (and coins, the skin), and from rarer

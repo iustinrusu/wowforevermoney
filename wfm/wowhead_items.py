@@ -300,7 +300,9 @@ def _bigger_samples(s: dict, old: dict, capped: bool) -> None:
     12 Essences of Water in 75 kills, the Essence of Water page (2026-12-06) 43 in 398, and the own page used to win
     whatever its size. An item only the item pages list is added when their sample is the bigger one, or when the own
     page's tab was cut at MAX_ROWS (it may just not show that far); else the own page's bigger sample, which never saw
-    it, stands. s['from_item_pages']: the items taken from item pages."""
+    it, stands. s['from_item_pages']: the items taken from item pages; s['own_looted']: the loots the own page counts
+    (s['looted'] becomes the biggest sample behind any item)."""
+    s['own_looted'] = s['looted']
     taken = set()
     for item, (count, outof) in (old.get('counts') or {}).items():
         mine = s['counts'].get(item)
