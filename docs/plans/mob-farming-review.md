@@ -151,6 +151,11 @@ your share, so an hour of them would flood it (point 4).
   (was 34g 18s), Plague Ravager 46g 7s, Dust Stormer 45g 86s, Plague Monstrosity 44g 10s (was 63g 75s), Blighted
   Surge 42g 51s (was 27g 98s), Ashmane Boar 35g 94s; Dark Caster (51g 88s) and Watery Invader (51g 56s) rest on small
   samples and stay out of Top picks.
+- **2026-12-07 The Plaguebats' own pages (reading session 12).** The reading queue's three bat mobs in Eastern
+  Plaguelands, with skinning: Plaguebat 20g 64s an hour (10,469 kills on Wowhead Forever; Evil Bat Eye, Large Bat Fang
+  and Sleek Bat Pelt about 14 an hour each), Monstrous Plaguebat 20g 42s (2,737), Noxious Plaguebat 18g 53s (3,468).
+  Hyjal Stag is new at 12g 76s. Same prices before and after (TSM updated in between). Steady farms, but about a third
+  of the top essence farms.
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath

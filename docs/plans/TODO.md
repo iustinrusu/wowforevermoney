@@ -98,6 +98,8 @@ C1. [ ] (in progress: the top 100 and the 4 skinning items done 2026-11-20; 2 mi
        Encrypted Twilight Text, 6 elemental and beast mobs' own pages).
        2026-12-06, session 11: the 14 material pages of 2026-11-14 re-read (samples 10-50x bigger), Floating Debris
        (still no pool loot), the queue's top 5.
+       2026-12-07, session 12: the queue's top 19 (world-drop weapons, Demonsage, Torbernite, the three Plaguebats),
+       Stonescale Eel Swarm (still no pool loot); found Forever disenchant counts on item pages (checklist B15).
        Next: the reading queue from the top, and one pool page to see whether Wowhead records pools yet; see the
        plan's Progress section)
        **Forever source data for every material** (fixes "some skins not counted", pool loot, mob drops, node

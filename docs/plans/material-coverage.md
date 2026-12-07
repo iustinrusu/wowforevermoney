@@ -44,6 +44,22 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   the market limit and its kill speed, minus what Forever data shows; rare and named mobs (under 5 spawn points in
   QuestieDB) left out. An item without Forever source data: your share of the region's trade in it a day; items only
   dungeon mobs drop are left for the Dungeons view (C4). Read it from the top, skip pages read in the last month.
+- Session 12 (2026-12-07, the user: "Yes, start it"): 20 pages, 2 minutes apart, no block. The reading queue's top 19:
+  items 248821 Demonsage, 15281 Glowstar Rod, 15238 Warlord's Axe, 870 Fiery War Axe, 15324 Burnside Rifle, 15219
+  Dimensional Blade, 252893 Pattern: Timbermaw Tunic, 15255 Gallant Flamberge, 15265 Painbringer, 15325 Sharpshooter
+  Harquebus, 15276 Magus Long Staff, 248820 Torbernite, 15264 Backbreaker, 15218 Crystal Sword, 15282 Dragon Finger,
+  13889 Raw Whitescale Salmon; npcs 8602 Monstrous Plaguebat, 8600 Plaguebat, 8601 Noxious Plaguebat. One pool, object
+  180712 Stonescale Eel Swarm (not checked before): no Contains tab either (A3 stays paused). The reader and `wfm_go3`
+  were still in the tab this time (SHA-256 matched the file); `wfm_pages` cleared first. Batch saved with
+  `tools/receive_batch.py` (72,394 characters, SHA-256 804ab362... matched the tab's), kept as `wfm_pages_saved_012`;
+  `wfm_pages` NOT cleared. Pages: 199 items, 6 objects, 44 npcs. Coverage: traded materials with Forever data for
+  every way 112 -> 114 of 344, looted items 156 -> 171, found in objects 28 -> 39. On the same prices (TSM updated
+  between the two snapshots, so both page sets were run on today's prices): mob rows 1,359 -> 1,375, with a gold an
+  hour 750 -> 762; only 6 rows changed: the three Plaguebats (about 18-21g an hour with skinning, 2,737-10,469 kills),
+  Hyjal Stag 12g 76s (new), Chillwind Chimaera and Cold Eye Basilisk (small). Found: the world-drop weapon pages carry
+  a Forever **Disenchanting** tab (Glowstar Rod disenchanted 59 times: Greater Eternal Essence 46, Illusion Dust 12,
+  Large Brilliant Shard 1); 21 read items have one, saved but not used yet (checklist B15). Next: the queue from the top
+  (Colossal Great Axe, Sky Shadow, Frost Shock and You, Ankh of Life, ...), one pool page.
 - Session 11 (2026-12-06, the user: "Yes, start it"): 20 pages, 2 minutes apart, no block. The 14 material pages
   first read on 2026-11-14, now with samples 10-50 times bigger (Essence of Water: Toxic Horror 592 of 4,023 kills, was
   17 of 129; Runecloth: 120 Forever mobs): items 7080 7082 7076 7078 7068 7067 12803 14047 14256 14227 12804 20520

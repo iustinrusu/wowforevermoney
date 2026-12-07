@@ -1160,6 +1160,14 @@ moved into `forever-data-next.md`.
 
 ## Change log
 
+- **2026-12-07** (second part) Wowhead reading session 12 (to-do C1; the user: "Yes, start it"). 20 pages, 2 minutes
+  apart, no block: the reading queue's top 19 and the Stonescale Eel Swarm pool (no Forever pool loot yet). Ids and
+  details: `docs/plans/material-coverage.md` (session 12). Coverage: traded materials with Forever data for every way
+  112 -> 114 of 344, looted items 156 -> 171. TSM's prices updated between the before and after snapshots, so the two
+  page sets were compared on the same, current prices: mob rows 1,359 -> 1,375, only 6 changed (the three Plaguebats
+  about 18-21g an hour with skinning, Hyjal Stag 12g 76s new). Found: Forever disenchant counts on item pages, saved
+  but not used (checklist B15, the user decides). No code changed; no downloads.
+
 - **2026-12-07** (alt planner, second part) A better Classic-yield spot is shown, labelled and not counted, beside a
   lower Forever-backed one (Decisions). On the real data: Mining counts the Teldrassil amber, 8g 9s a week; Mount
   Hyjal, 58g 2s an hour by Classic yields (406g a week), is shown under it; Herbalism stays Classic only. Tests: 2 new,
