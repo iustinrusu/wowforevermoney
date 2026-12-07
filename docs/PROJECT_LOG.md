@@ -24,6 +24,23 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 GatherLite's node types decide which objects are herb and ore nodes (the brief: "make the Mining rows
+  include Forever's amber ore nodes in Teldrassil").** The Mining rows picked nodes by name only (`nodes.node_kind`:
+  the Classic tables, or a name ending in Vein or Deposit), so Forever's own nodes were missing (Large Chunk of Amber,
+  Chunk of Amber; Obsidian Chunks). Now GatherLite's type comes first (ore -> Mining, herb -> Herbalism), then the name.
+  Claude's choices, with the reason: (1) A node also comes in through Wowhead Forever's counts, not only through a
+  QuestieDB drop list: no QuestieDB item lists Chunk of Amber (Copper Ore lists neither chunk), yet 740 of 786 gathers
+  gave Copper Ore. (2) Skill per node: the Classic table where it has the node (labelled "Classic rule", as before:
+  GatherLite repeats the same numbers for those, so it confirms nothing), else the first of GatherLite's levels
+  (labelled "skill: GatherLite"; its author checked the Forever additions against Wowhead's Forever listings), else
+  unknown ("skill unknown": counted as one anyone with the profession can gather, as an unknown skill was before). A
+  node GatherLite files under another id gets the skill of the same name (Demonsage 657410 -> 300). (3) A node not in
+  the Classic tables gets one gather a node ("gathers per node: 1 assumed"; Wowhead counts each gather, the Classic
+  tables say how many a node allows), and while its own page is unread "only some yields counted", which also keeps
+  it from setting what your time is worth (like mob and object rows with only some drops). (4) "some yields unknown"
+  now means what it says: a node in no table and no Forever count, valued as one of its herb or ore; a node with
+  Forever counts no longer gets it.
+
 - **2026-12-07 Alt planner (strategy item 7): what a profession adds depends on who already has it.** `wfm/altplanner.py`,
   `/api/alts`, Professions tab panel "Alt planner" (between the Professions table and the levelling planner). Your
   characters on the faction can mail each other and sell into one market, and the market share (Settings) is yours, not
@@ -810,6 +827,15 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-07 (amber nodes) GatherLite's `scripts/nodes.lua` gives each ore and herb node its skill levels as the 5th
+  InsertObject field ({ 1, 25, 50, 100 }; the Forever additions only the minimum, { 1 } for both amber chunks, 125
+  Cold Iron Deposit, 300 Heavy Thorium Vein and Demonsage, 305 the Obsidian Chunks); 108 objects have one, and on every
+  node the Classic skill table also has, the two agree. QuestieDB (Forever) spawns: Large Chunk of Amber 59, Chunk of
+  Amber 24, all in Teldrassil; Pyrite's objectDrops lists the Large Chunk, Copper Ore's lists neither (its own drops
+  on the chunks: Fossilized Insect, Tuft of Hair, class 15, not valued). GatherLite puts the Obsidian Chunks (181068,
+  181069) on the Silithus zone map (UiMap 1451), where QuestieDB has no spawn of them; in Classic they were inside the
+  Ahn'Qiraj raids (not checked for Forever). Marefoil (566788, 657411, Mount Hyjal) has no skill anywhere.
+
 - 2026-12-07 (B9, objects) GatherLite's `scripts/nodes.lua` types "Large Chunk of Amber" (656333) and "Chunk of Amber"
   (656332), Forever-only objects in Teldrassil, as **ore** (Wowhead Forever: 1,841 of 1,919 and 740 of 786 openings
   gave Copper Ore). It groups several object ids under one node: `solid_chest` 2850, 2852, 2855, 2857, 4149, 153451,
@@ -1125,6 +1151,25 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** The Mining rows know Forever's amber nodes (Decisions; the B9 "left for later"). `nodes.node_kind`
+  takes GatherLite's type, `nodes.node_skill_from` (Classic table, else GatherLite, else unknown), `gatherlite.
+  parse_skills` (world's `gatherlite['skills']`), `Engine.node_spots` (nodes through Wowhead Forever counts too; per
+  node `skill_source`); flags "skill: GatherLite", "skill unknown", "gathers per node: 1 assumed", "only some yields
+  counted"; the "skill: Classic rule" hover now covers nodes too (it only spoke of skinning); the node table's Skill
+  cell says where the number comes from. No Wowhead pages read, no downloads. On the real data (a copy of `data/`): 90
+  node rows (89 before); new "Mine in Teldrassil: Large Chunk of Amber, Chunk of Amber", 83 spawn points, 2s 89c a
+  node, 1g 15s an hour at 40 nodes, Wowhead Forever yields only (Copper Ore x0.96 and Pyrite x0.03 from the Large
+  Chunk, Copper Ore x0.94 from the small one), skill 1 (GatherLite), no "Classic yields". Other rows that changed:
+  Poor Copper Vein (562111, 10,382 gathers in Forever, Copper Ore x0.97) joins the copper rows of Dun Morogh,
+  Elwynn Forest, Durotar, Tirisfal Glades, Mulgore and Zephras Isle, so their average node is worth less (3g 68s an
+  hour, Tirisfal 3g 73s -> 3g 3s to 3g 37s); the Obsidian Chunks join Silithus (Classic yields, skill 305; 39g 86s -> 37g 58s an hour
+  for a character without Mining, whose average counts every node); skills now known for Heavy Thorium Vein 300,
+  Ooze Covered Thorium Vein 245 and the second Demonsage 300; Mount Hyjal herbs say "skill unknown" (Marefoil). The
+  Classic node loot cache rebuilds once (its key counts the nodes). Tests: 10 new (`tests/test_node_selection.py`);
+  518 pass. `tools/screenshots.py check`: 26 views, no problems, run against a test copy of the app on port 8791 with
+  a copy of `data/` (nothing written into WoW); the Teldrassil row and its details checked in the browser pane, wide
+  and 375 px (no sideways scroll, no console errors).
 
 - **2026-12-07** Alt planner (strategy item 7; Decisions). On the real data (four Horde characters: the main with
   Leatherworking 300 and Skinning 300, alts with Alchemy 150 + Herbalism 6, Mining 1, Enchanting 42): none of them has

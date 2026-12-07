@@ -3,7 +3,9 @@
 Where nodes are: QuestieDB's Forever object database (spawn points per zone). What a node gives: Wowhead Forever
 pages read by hand (wowhead_items.py: an item's "Mined from"/"Gathered from" rows, or the node's own page), item by
 item; whatever is not read yet comes from the WoW Classic 1.12 node loot tables (cMaNGOS classic-db), labelled, and
-keeps the spot out of Top picks. Gathers per node (data4/data5) are Classic too. Skill per node: Classic table.
+keeps the spot out of Top picks. Gathers per node (data4/data5) are Classic too. Skill per node: Classic table, else
+GatherLite's minimum (nodes new in Forever), else unknown. Which objects are nodes: GatherLite's types (ore, herb),
+else the names below.
 """
 from __future__ import annotations
 
@@ -38,7 +40,15 @@ ORE_SKILL = {'Copper Vein': 1, 'Tin Vein': 65, 'Incendicite Mineral Vein': 65, '
              'Rich Thorium Vein': 275, 'Hakkari Thorium Vein': 275}
 
 
-def node_kind(name: str, herb_names: set[str]) -> str | None:
+GATHERLITE_KIND = {'ore': 'mining', 'herb': 'herbalism'}       # GatherLite's node types (scripts/nodes.lua)
+
+
+def node_kind(name: str, herb_names: set[str], gatherlite_type: str | None = None) -> str | None:
+    """'mining', 'herbalism' or None (not a node). GatherLite's type first: it knows Forever's own nodes, which the
+    names below miss (Large Chunk of Amber in Teldrassil gives Copper Ore; 2026-12-07). Then the name: an ore or herb
+    in the Classic tables, a name ending in Vein or Deposit, a herb's name."""
+    if gatherlite_type in GATHERLITE_KIND:
+        return GATHERLITE_KIND[gatherlite_type]
     base = re.sub(r'^Ooze Covered ', '', name)
     if base in ORE_SKILL or base.endswith((' Vein', ' Deposit')):
         return 'mining'
@@ -50,6 +60,18 @@ def node_kind(name: str, herb_names: set[str]) -> str | None:
 def node_skill(name: str) -> int | None:
     base = re.sub(r'^Ooze Covered ', '', name)
     return HERB_SKILL.get(base, ORE_SKILL.get(base))
+
+
+def node_skill_from(name: str, gatherlite_skill: int | None = None) -> tuple[int | None, str | None]:
+    """(skill a node needs, where it comes from): 'classic' (the Classic table above, for the nodes it has),
+    'gatherlite' (the minimum in GatherLite's levels, for nodes new in Forever: Cold Iron Deposit 125, the amber
+    chunks 1), or (None, None): unknown."""
+    skill = node_skill(name)
+    if skill is not None:
+        return skill, 'classic'
+    if gatherlite_skill is not None:
+        return int(gatherlite_skill), 'gatherlite'
+    return None, None
 
 
 def extract(dump: Path, object_ids: set[int]) -> dict:
@@ -174,7 +196,11 @@ def spots(nodes: list[dict], zone_name, skill: int | None) -> list[dict]:
         value = sum(n['value'] * n['count'] for n in usable) / total
         ns.sort(key=lambda n: -n['value'] * n['count'])
         known = [n['skill'] for n in ns if n['skill'] is not None]
+        need = min(known) if known else None
         out.append({'kind': kind, 'zone_id': zone, 'zone': zone_name(zone), 'value': int(value), 'nodes': ns,
                     'node_count': sum(n['count'] for n in ns), 'doable': any(n['can'] for n in ns),
-                    'skill_needed': min(known) if known else None})
+                    'skill_needed': need,
+                    # where the lowest skill comes from ('classic' wins a tie: the label then says "Classic rule")
+                    'skill_source': min((n.get('skill_source') or 'classic' for n in ns if n['skill'] == need),
+                                        default=None) if need is not None else None})
     return out

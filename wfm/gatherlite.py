@@ -12,7 +12,8 @@ spawns for most pools). Re-read when the addon's file changes (it updates often)
 
 scripts/nodes.lua types each object ("ore", "herb", "container", ...; Forever object ids, checked against Wowhead's
 Forever listings by its author): with QuestieDB's objectDrops it says which materials Mining or Herbalism gives
-(Engine.gathered, 2026-11-19).
+(Engine.gathered, 2026-11-19), and an object it types ore or herb is a node in the Mining and Herbalism rows, with
+the skill its levels give (Engine.node_spots, 2026-12-07: the Forever-only amber chunks in Teldrassil).
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ _OBJ = re.compile(r'^(?: {4}|\t)\[(\d+)\] = \{\s*$', re.M)               # an ob
 _MAP = re.compile(r'^(?: {8}|\t\t)\[(\d+)\] = \{([^}]*)\}', re.M)        # a map's points inside it
 _NUM = re.compile(r'-?\d+(?:\.\d+)?')
 _NODE = re.compile(r'InsertObject\(\s*"(\w+)"\s*,\s*\{([^}]*)\}\s*,\s*"(\w+)"')   # ("ore", { 1731, 2055 }, "copper_vein"
+# the same with the icon and the skill levels after it: ..., "Ore\\copper", { 1, 25, 50, 100 } (or nil for chests)
+_LEVELS = re.compile(r'InsertObject\(\s*"\w+"\s*,\s*\{([^}]*)\}\s*,\s*"\w+"\s*,\s*"[^"]*"\s*,\s*(?:\{([^}]*)\}|nil)')
 
 
 def data_file(addons_dir: Path | None) -> Path | None:
@@ -52,6 +55,19 @@ def parse_types(text: str) -> dict[int, str]:
     return {o: t for o, (t, _) in parse_nodes(text).items()}
 
 
+def parse_skills(text: str) -> dict[int, int]:
+    """object id -> the skill a node needs: the first of its InsertObject levels ({ 1, 25, 50, 100 }: the minimum,
+    then the yellow, green and grey points). Forever-only nodes have the minimum alone ({ 1 }: "Only the minimum
+    skill is published for these nodes", the file says). Chests (nil) have none."""
+    out = {}
+    for m in _LEVELS.finditer(text):
+        levels = re.findall(r'\d+', m.group(2) or '')
+        if levels:
+            for n in re.findall(r'\d+', m.group(1)):
+                out.setdefault(int(n), int(levels[0]))
+    return out
+
+
 def node_key(name: str) -> str:
     """An item name the way GatherLite names its nodes: "Khadgar's Whisker" -> 'khadgars_whisker'."""
     return re.sub(r'[^a-z0-9]+', '_', (name or '').lower().replace("'", '')).strip('_')
@@ -60,6 +76,11 @@ def node_key(name: str) -> str:
 def nodes(addons_dir: Path | None) -> dict[int, tuple[str, str]]:
     f = nodes_file(addons_dir)
     return parse_nodes(f.read_text(encoding='utf-8', errors='replace')) if f else {}
+
+
+def skills(addons_dir: Path | None) -> dict[int, int]:
+    f = nodes_file(addons_dir)
+    return parse_skills(f.read_text(encoding='utf-8', errors='replace')) if f else {}
 
 
 def parse(text: str) -> dict[int, dict[int, list[tuple[float, float]]]]:
@@ -120,7 +141,8 @@ def nodes_by_zone(parsed: dict, zones: dict[int, int], merge: float = MERGE) -> 
 
 
 def load(addons_dir: Path | None, gamedata_dir: Path | None) -> dict:
-    """{'nodes': object -> zone -> count, 'points': raw points, 'objects': n, 'file': path, 'unmapped': map ids}."""
+    """{'nodes': object -> zone -> count, 'points': raw points, 'objects': n, 'file': path, 'unmapped': map ids,
+    'types' / 'names' / 'skills': object -> node type, node name, skill needed (scripts/nodes.lua)}."""
     f = data_file(addons_dir)
     if not f or not gamedata_dir:
         return {}
@@ -130,7 +152,8 @@ def load(addons_dir: Path | None, gamedata_dir: Path | None) -> dict:
     unmapped = sorted({um for maps in parsed.values() for um in maps if um not in zones})
     return {'nodes': nodes_by_zone(parsed, zones), 'points': sum(len(p) for m in parsed.values() for p in m.values()),
             'objects': len(parsed), 'file': str(f), 'unmapped': unmapped,
-            'types': {o: t for o, (t, _) in typed.items()}, 'names': {o: n for o, (_, n) in typed.items()}}
+            'types': {o: t for o, (t, _) in typed.items()}, 'names': {o: n for o, (_, n) in typed.items()},
+            'skills': skills(addons_dir)}
 
 
 def compare(gl: dict, questie_objects: dict, names=None) -> dict:

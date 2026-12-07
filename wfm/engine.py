@@ -1518,31 +1518,51 @@ class Engine:
     def node_spots(self, best_use: dict[int, dict]) -> list[Opportunity]:
         """Herbalism and mining spots: Forever node locations (QuestieDB, and GatherLite's where it knows more),
         Classic node loot (labelled). A zone whose mobs are mostly above you is not "doable now" (review 2026-11-20:
-        Winterspring mining showed for a level 42)."""
+        Winterspring mining showed for a level 42).
+        Which objects are nodes: GatherLite's ore and herb types, else the name (nodes.node_kind). A node comes in
+        through a herb or metal QuestieDB says it gives, or through what Wowhead Forever counted from it: Chunk of
+        Amber (Teldrassil, new in Forever) is in no QuestieDB drop list of Copper Ore, yet 740 of 786 gathers gave
+        one (2026-12-07)."""
         q, gd = self.q, self.gd
         if not q:
             return []
         herb_names = {it.name for it in gd.items.values() if it.class_id == 7 and it.subclass_id == 9}
+        gl = getattr(self.w, 'gatherlite', None) or {}
+        gl_types, gl_skills = gl.get('types') or {}, gl.get('skills') or {}
+        # a node GatherLite lists under another id has the same skill by name (Demonsage 657410 is its 566786's herb)
+        gl_name_skill = {n: gl_skills[o] for o, n in sorted((gl.get('names') or {}).items()) if o in gl_skills}
+        forever = wowhead_items.object_yields(getattr(self.w, 'forever_pages', None) or {})
+
+        def obj_name(o: int) -> str:
+            return (q.objects.get(o) or {}).get('name') or (forever.get(o) or {}).get('name') or ''
+
+        def kind_of(o: int) -> str | None:
+            return nodes.node_kind(obj_name(o), herb_names, gl_types.get(o))
         main: dict[int, int] = {}
         for iid, qi in q.items.items():
             it = gd.items.get(iid)
             if not it or it.class_id != 7 or it.subclass_id not in (7, 9):
                 continue
             for o in qi.get('objectDrops') or []:
-                if nodes.node_kind((q.objects.get(o) or {}).get('name', ''), herb_names):
-                    main.setdefault(o, iid)
+                if o not in main and kind_of(o):
+                    main[o] = iid
+        for o, fy in forever.items():           # nodes only Wowhead Forever's counts tie to an item
+            if o not in main and fy.get('items') and kind_of(o):
+                main[o] = max(fy['items'], key=lambda i: (fy['items'][i], -i))
         if not main:
             return []         # no herb or ore nodes known (and never rebuild the node cache for an empty list)
         loot = nodes.load_or_build(set(main)) or {}
-        forever = wowhead_items.object_yields(getattr(self.w, 'forever_pages', None) or {})
         # nodes an hour (the settings only, never your logged time): an hour's loot sets how many of an item count at
         # its crafted worth (loot_worth)
         node_rate = {'herbalism': float(self.s.get('herb_nodes_per_hour', 40) or 40),
                      'mining': float(self.s.get('ore_nodes_per_hour', 40) or 40)}
         node_list = []
-        gl_nodes = (getattr(self.w, 'gatherlite', None) or {}).get('nodes') or {}
+        gl_nodes = gl.get('nodes') or {}
         for oid, iid in main.items():
             ob = q.objects.get(oid) or {}
+            name, kind = obj_name(oid) or f'object {oid}', kind_of(oid)
+            skill, skill_source = nodes.node_skill_from(
+                name, gl_skills.get(oid, gl_name_skill.get(gatherlite_mod.node_key(name))))
             spawns = ob.get('spawns') or {}
             zones = {int(z): len(c) for z, c in spawns.items()} if isinstance(spawns, dict) else {}
             # GatherLite's Forever map positions where they know more nodes than QuestieDB (or zones only it has)
@@ -1554,12 +1574,12 @@ class Engine:
             fy = forever.get(oid)
             uses = float((classic or {}).get('uses') or 1.0)
             items, src = nodes.combine(classic_items, fy, uses, iid)
-            rate = node_rate.get(nodes.node_kind(ob.get('name', ''), herb_names), 40.0)
+            rate = node_rate.get(kind, 40.0)
             worth = {i: self.loot_worth(i, best_use, c, rate) for i, c in items.items()}
             value = sum(c * worth[i] for i, c in items.items())
             classic_value = sum(c * worth[i] for i, c in items.items() if src[i] != 'forever')
-            node_list.append({'id': oid, 'name': ob.get('name', ''), 'kind': nodes.node_kind(ob.get('name', ''), herb_names),
-                              'skill': nodes.node_skill(ob.get('name', '')), 'zones': zones, 'classic_loot': bool(classic),
+            node_list.append({'id': oid, 'name': name, 'kind': kind, 'skill': skill, 'skill_source': skill_source,
+                              'zones': zones, 'classic_loot': bool(classic),
                               'items': items, 'sources': src, 'value': int(value), 'uses': uses, 'worth': worth,
                               'forever_share': round(1 - classic_value / value, 3) if value > 0 else 0.0,
                               'forever_looted': (fy or {}).get('looted', 0),
@@ -1580,11 +1600,23 @@ class Engine:
                 # Top picks only once nothing counted here rests on Classic yields (Forever data only, user's rule)
                 all_forever = all(n['forever_share'] >= 0.999 for n in counted)
                 any_forever = any(n['forever_share'] > 0 for n in counted)
-                flags = ['wowhead_forever' if all_forever else 'classic_yields', 'skill_classic_rule', 'assumed_node_rate']
+                flags = ['wowhead_forever' if all_forever else 'classic_yields']
+                # where each node's skill comes from: the Classic table, GatherLite (nodes new in Forever), or nowhere
+                skill_from = {n['skill_source'] for n in sp['nodes']}
+                flags += [f for s, f in (('classic', 'skill_classic_rule'), ('gatherlite', 'skill_gatherlite'),
+                                         (None, 'skill_unknown')) if s in skill_from]
+                flags.append('assumed_node_rate')
                 if any_forever and not all_forever:
                     flags.append('forever_yields_partial')
                 if any_forever and any(n['uses'] != 1.0 for n in counted if n['forever_share'] > 0):
                     flags.append('classic_gathers')
+                # a node new in Forever (no Classic table): Wowhead counts each gather, the gathers a node allows are
+                # unknown (counted once), and until its own page is read only the items read so far count
+                new_nodes = [n for n in counted if not n['classic_loot'] and n['forever_share'] > 0]
+                if new_nodes:
+                    flags.append('gathers_unknown')
+                if any(not n['forever_complete'] for n in new_nodes):
+                    flags.append('node_yields_partial')
                 if any(n['small_sample'] for n in counted if n['forever_share'] > 0):
                     flags.append('small_sample')
                 if gamedata.is_instance(gd, sp['zone_id']):
@@ -1593,10 +1625,11 @@ class Engine:
                     flags.append('rare_nodes_extra')
                 if skill is None:
                     flags.append('other_profession')
-                if not all(n['classic_loot'] for n in sp['nodes']):
-                    flags.append('yield_unknown')
+                if any('assumed' in n['sources'].values() for n in sp['nodes']):
+                    flags.append('yield_unknown')        # in no table and no Forever count: one herb or ore assumed
+                rule = 'GatherLite' if sp['skill_source'] == 'gatherlite' else 'Classic rule'
                 needs = '' if sp['doable'] else (f'Learn {prof}' if skill is None else
-                                                 f'{prof} {sp["skill_needed"]} (you have {skill}; Classic rule)')
+                                                 f'{prof} {sp["skill_needed"]} (you have {skill}; {rule})')
                 zl = self.zone_level(sp['zone_id'])
                 doable = sp['doable']
                 if zl and level and zl > level + skinning.LEVEL_REACH:
@@ -1614,7 +1647,7 @@ class Engine:
                             'nodes_per_hour': round(per_hour, 1),
                             'pace_source': 'your nodes-per-hour setting',
                             'nodes': [{'id': n['id'], 'name': n['name'], 'count': n['count'], 'skill': n['skill'],
-                                       'can': n['can'], 'rare': n['rare'], 'value': n['value'],
+                                       'skill_source': n['skill_source'], 'can': n['can'], 'rare': n['rare'], 'value': n['value'],
                                        'classic_loot': n['classic_loot'], 'forever_share': n['forever_share'],
                                        'forever_looted': n['forever_looted'], 'forever_complete': n['forever_complete'],
                                        'gathers_per_node': n['uses'],
@@ -2135,9 +2168,9 @@ class Engine:
         # what an hour of your time is worth: half the best farming spot backed by Forever data (rates from Wowhead
         # Forever counts at the paces in Settings; never your own logged time). A setting can fix it. Mob farming with
         # only some drops counted (no coins or gray items yet) is a floor, so it never sets what your time is worth;
-        # nor does an object with only some of its contents counted.
+        # nor does an object with only some of its contents counted, or a node new in Forever with only some yields.
         best = max((o.gph or 0 for o in all_opps if self._hourly_ok(o)
-                    and not {'drops_partial', 'contents_partial'} & set(o.flags)), default=0)
+                    and not {'drops_partial', 'contents_partial', 'node_yields_partial'} & set(o.flags)), default=0)
         fixed = float(self.s.get('time_value_gold') or 0) * COPPER_PER_GOLD
         self.time_value = int(fixed or (best * TIME_VALUE_SHARE if best else DEFAULT_TIME_VALUE))
         self.time_value_source = 'your setting' if fixed else ('half the best Forever farming spot' if best else 'default')
