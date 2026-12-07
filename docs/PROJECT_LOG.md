@@ -24,6 +24,16 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 TSM's disenchant table comes first everywhere (the user: "I think tsm should be primary source", then,
+  shown that Wowhead's counted Forever results differ from it, "I think tsm should come first everywhere").** Order in
+  `Engine.disenchant`: TSM's table (its Forever section) for every item it has; Wowhead Forever's Disenchanting counts
+  only where TSM's table has no entry; ForeverRecipes' Classic table only when TSM's table isn't there at all. This
+  replaces the order of earlier the same day (Wowhead counts first, decision below). Claude's view, told the user
+  before: Wowhead's counts are what players got in Forever and TSM's Forever section is nearly its Classic table (on 11
+  green weapons the counts give about 12% more Greater Eternal Essence; Glowstar Rod 5g 34s by counts, 4g 67s by TSM);
+  the user chose TSM. Wowhead's counts stay on Data health, compared with TSM's table. TSM rows stay out of Top picks
+  (an estimate; not changed).
+
 - **2026-12-07 TSM's disenchant table replaces ForeverRecipes' as the fallback (the user, told that TSM's Forever section
   is nearly its Classic one: "Tsm").** For an item whose Wowhead Forever page has no Disenchanting counts, the value
   comes from `TradeSkillMaster/LibTSMData/Destroy/Disenchant.lua`, its `DATA.Forever` section, read from the user's TSM
@@ -1186,6 +1196,17 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** (fifth part) Disenchanting: TSM's table first everywhere (Decisions). `Engine.disenchant`: TSM, else
+  Wowhead counts, else (no TSM) ForeverRecipes; Data health "Disenchanting: estimate tables vs Forever counts" says
+  so, and that samples under 50 disenchants are too few to compare; texts on the page (the "may be worth more
+  disenchanted" hover, the levelling checkbox), README, item interactions, valuation and levelling wording. On the
+  real data the 11 items with Wowhead counts now take TSM's value (Glowstar Rod 4g 67s a disenchant, was 5g 34s);
+  nothing else changes (they are world drops: no craft row). Tests: the order (TSM over counts, counts where TSM has no
+  row, nothing from ForeverRecipes while TSM's table is there); 558 pass. Checked in the browser pane: Glowstar Rod's
+  details say "TSM estimate", about 4g 66s each, no console errors; `tools/screenshots.py check --no-shots`: 26 views.
+  Also removed a stray one-line file Claude wrote outside the project by a wrong path (left the folder, which
+  already existed and is empty).
 
 - **2026-12-07** (fourth part) Disenchanting falls back to TSM's table (Decisions). `wfm/tsmdestroy.py` (parse the Forever
   section and the exceptions list, `materials` as TSM matches rows), `World._load_tsm_destroy` (Data health source

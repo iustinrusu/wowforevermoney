@@ -15,8 +15,8 @@ What you get back for a product is the best of three, per unit:
     made a route look like it earns gold: Living Shoulders 255-257 "earned" 61g from 2 sales at 37g, one every 3-4
     days (the user: "slow sells should not rank that high in the algorithm deciding best route")
   - a vendor
-  - disenchanting it, valued from Wowhead Forever counts where the product's page is read, else TSM's disenchant
-    table (an estimate; labelled; only when one of your characters has
+  - disenchanting it, valued from TSM's disenchant table first, else Wowhead Forever counts where the product's
+    page is read (labelled; only when one of your characters has
     the Enchanting skill for it, and only if you leave "count disenchanting" on)
 A recipe's learning cost (trainer fee or recipe item) is paid once, the first time the path uses it.
 

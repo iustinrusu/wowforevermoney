@@ -62,7 +62,7 @@ const FLAGS = {
   forever_disenchant: ['good', 'Forever disenchant counts', 'Its profit comes from disenchanting the product, valued with WoW: Forever counts from the product\'s Wowhead Forever page (its Disenchanting tab: what players got from each disenchant). The Enchanting skill needed is still the WoW Classic rule'],
   tsm_disenchant: ['warn', 'TSM disenchant estimate', 'Its profit comes from disenchanting the product, valued with TSM\'s disenchant table (its Forever section: an estimate, nearly the same as WoW Classic\'s, not counted Forever results). Never a Top pick or part of your plan; check what you really get in game'],
   disenchant_small_sample: ['warn', 'few disenchants seen', 'The product\'s Wowhead Forever page counts fewer than 50 disenchants, so its results can be off. Never a Top pick or part of your plan until more are recorded'],
-  disenchant_more: ['', 'may be worth more disenchanted', 'Its disenchanting materials are worth more than selling it (from Wowhead Forever counts where the item\'s page is read, else TSM\'s disenchant table, an estimate): open the item for the materials, where the numbers come from and the Enchanting skill needed'],
+  disenchant_more: ['', 'may be worth more disenchanted', 'Its disenchanting materials are worth more than selling it (from TSM\'s disenchant table, an estimate, else Wowhead Forever counts where TSM has no entry): open the item for the materials, where the numbers come from and the Enchanting skill needed'],
   needs_tool: ['warn', 'needs the tool', 'Made by using a tool you keep (like the Salt Shaker), and your bags, bank and gear do not have one. You buy it once; open the row for its price'],
   tool_unchecked: ['', 'needs the tool', 'Made by using a tool you keep (like the Salt Shaker). The app cannot see your bags (Syndicator), so it does not know whether you have one'],
   snapshot: ['warn', 'one listing, last scan', 'Based on one listing at the last scan; check in game'],
@@ -746,7 +746,7 @@ async function levellingPanel() {
   const deNote = d.enchanter ? `${esc(d.enchanter.name)} has Enchanting ${d.enchanter.skill}` : 'none of your characters has Enchanting';
   return `<div class="panel" id="levelling"><h2>Levelling a profession <small>the cheapest path from one skill to another, at today's prices</small></h2>
     <div class="controls"><select id="lp">${opts}</select> <label class="chk">from skill <input id="ls" type="number" min="1" max="299" value="${d.skill}" style="width:5em" title="Where you start: your skill now, or any skill"></label> <label class="chk">to skill <input id="lt" type="number" min="2" max="300" value="${d.target}" style="width:5em" title="Where you want to get to (300 is the most)"></label>
-      <label class="chk" title="Count disenchanting a product where one of your characters has the Enchanting skill for it (${deNote}). Its value comes from WoW: Forever counts where the product's Wowhead Forever page is read (marked Forever), else from TSM\'s disenchant table (an estimate; marked TSM)."><input type="checkbox" id="lde" ${useDe ? 'checked' : ''}> count disenchanting</label></div>
+      <label class="chk" title="Count disenchanting a product where one of your characters has the Enchanting skill for it (${deNote}). Its value comes from TSM\'s disenchant table (an estimate; marked TSM), else from WoW: Forever counts where the product\'s Wowhead Forever page is read and TSM has no entry (marked Forever)."><input type="checkbox" id="lde" ${useDe ? 'checked' : ''}> count disenchanting</label></div>
     ${d.steps.length ? `<div class="stats">${card('Skill', `${d.skill} → <b>${d.reached}</b>${d.reached < d.target && !d.stuck_at ? ` of ${d.target}` : ''}`, `about ${num(d.crafts, 0)} crafts`)}
       ${card('Materials to buy', money(d.materials_total), 'every craft on the path')}
       ${card('Back from the products', money(d.back_total), 'sold on the AH, to a vendor or disenchanted, whichever pays most')}
@@ -1419,8 +1419,8 @@ function spark(hist) {
     <div class="legend"><span style="color:#e8c060">● lowest listing</span><span style="color:#6ea8fe">● realm market</span><span style="color:#9ca3af">● region market</span><span class="pill">${money(lo)} – ${money(hi)}</span></div>`;
 }
 
-// disenchanting: Wowhead Forever counts where the item's page is read (2026-12-07), else ForeverRecipes' WoW Classic
-// reference table (a labelled estimate, never a Top pick)
+// disenchanting: TSM's disenchant table first (the user, 2026-12-07), else Wowhead Forever counts where the item's
+// page is read, else (no TSM) ForeverRecipes' WoW Classic reference table; estimates are never a Top pick
 const deMats = (de) => de.mats.map((m) => de.forever
   ? `${itemLink(m.item_id, m.name)} ${num(m.per_de, m.per_de < 1 ? 2 : 1)} a disenchant (in ${num(m.count, 0)} of ${num(m.outof, 0)}, ${money(m.each)} each)`
   : `${itemLink(m.item_id, m.name)} ${m.min === m.max ? m.min : `${m.min}-${m.max}`} (${num(m.chance * 100, 0)}%, ${money(m.each)} each)`).join(', ');

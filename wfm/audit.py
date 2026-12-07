@@ -29,9 +29,9 @@ DE_AGREE = 0.25          # a disenchant's worth by the Classic table within 25% 
 
 def disenchant_check(world, engine) -> dict | None:
     """The estimate tables against Wowhead Forever's disenchant counts, item by item, at today's prices (checklist
-    B15, the user: "Yes, use them", then "Tsm", 2026-12-07). The app uses the Forever counts wherever an item's page
-    has them, TSM's table (its Forever section) for the rest, and ForeverRecipes' WoW Classic table only when TSM's is
-    missing; this says how far the tables are off where the counts exist, so the rest can be judged. Only items with
+    B15, the user: "Yes, use them", then "tsm should come first everywhere", 2026-12-07). The app uses TSM's table
+    (its Forever section) first for every item it has, Wowhead's counts where it has none, and ForeverRecipes' WoW
+    Classic table only when TSM's is missing; this says how far the tables are off where counts exist. Only items with
     SOLID+ disenchants are compared; fewer are listed apart. The verdict is about TSM's table (the one in use)."""
     from .pricing import fmt_money
     fr, gd = getattr(world, 'forever_recipes', None), world.gamedata
@@ -67,11 +67,12 @@ def disenchant_check(world, engine) -> dict | None:
         rows.append((off if used else 9.99, text))
     rows.sort(key=lambda r: -r[0])
     compared, used_name = len(rows), ("TSM's table (its Forever section)" if td else "the WoW Classic table (ForeverRecipes)")
-    detail = (f"Wowhead Forever item pages read so far show what {len(forever)} items gave when disenchanted; the app "
-              f"uses those counts for them, and {used_name} for every other item. Compared at today's prices on the "
+    detail = (f"The app values disenchanting with {used_name} first, for every item it has (the user's choice); "
+              f"Wowhead Forever's counts only where that table has no entry. Wowhead Forever item pages read so far "
+              f"show what {len(forever)} items really gave when disenchanted. Compared at today's prices on the "
               f"{compared} with {wowhead_items.SOLID}+ disenchants: {compared - apart} agree within "
               f"{DE_AGREE * 100:.0f}%, {apart} differ or have no table entry"
-              + (f"; {few} with fewer disenchants are used but marked \"few disenchants seen\"" if few else '') + '.')
+              + (f"; {few} with fewer disenchants are too few to compare" if few else '') + '.')
     return _check('Disenchanting: estimate tables vs Forever counts', 'pass' if not apart else 'warn', detail,
                   [r[1] for r in rows])
 

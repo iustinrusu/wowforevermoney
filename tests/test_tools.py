@@ -449,9 +449,9 @@ class DisenchantTests(unittest.TestCase):
     TSM_ROWS = [(10940, 4, 2, 5, 15, 0.8, 1, 2, 1.2), (10940, 4, 2, 16, 20, 0.75, 2, 3, 1.85),
                 (10938, 4, 2, 5, 15, 0.2, 1, 2, 0.3), (10938, 2, 2, 5, 15, 0.8, 1, 2, 1.2)]
 
-    def test_tsm_table_is_the_fallback_before_foreverrecipes(self):
-        """The user's choice, 2026-12-07 ("Tsm"): items without Wowhead Forever counts use TSM's table (its Forever
-        section); ForeverRecipes' Classic table only when TSM's is missing."""
+    def test_tsm_table_comes_first_everywhere(self):
+        """The user, 2026-12-07: "tsm should come first everywhere": TSM's table (its Forever section) wherever it has
+        the item, even where Wowhead Forever counts exist; ForeverRecipes' Classic table only when TSM's is missing."""
         e = self.world(enchanting=3, tsm=self.TSM_ROWS)
         d = e.disenchant(self.GREEN)
         # 1.2 Strange Dust at 950 (after the cut) + 0.3 Lesser Magic Essence at 1,900: the armour rows of level 5-15 only
@@ -465,9 +465,14 @@ class DisenchantTests(unittest.TestCase):
         self.assertNotIn('classic_disenchant', o.flags)
         top = e.top_picks([o])
         self.assertNotIn('craft_de:2385', top['now'] + top['slow'] + top['level_up'])     # an estimate: never a pick
-        forever = self.world(enchanting=3, tsm=self.TSM_ROWS, forever=(100, [(self.DUST, 90, None)]))
-        self.assertEqual(forever.disenchant(self.GREEN)['source_kind'], 'forever')       # counts beat both tables
+        both = self.world(enchanting=3, tsm=self.TSM_ROWS, forever=(100, [(self.DUST, 90, None)]))
+        self.assertEqual(both.disenchant(self.GREEN)['source_kind'], 'tsm')              # TSM first, counts or not
         self.assertEqual(self.world(enchanting=3).disenchant(self.GREEN)['source_kind'], 'classic')
+        # TSM's table has no row for this item (only weapon rows): Wowhead's counts, then never ForeverRecipes'
+        weapons = [r for r in self.TSM_ROWS if r[1] == 2]
+        self.assertEqual(self.world(enchanting=3, tsm=weapons, forever=(100, [(self.DUST, 90, None)]))
+                         .disenchant(self.GREEN)['source_kind'], 'forever')
+        self.assertIsNone(self.world(enchanting=3, tsm=weapons).disenchant(self.GREEN))
 
     def test_tsm_rules_for_what_cannot_be_disenchanted(self):
         from wfm import tsmdestroy
@@ -481,9 +486,9 @@ class DisenchantTests(unittest.TestCase):
         self.assertEqual(tsmdestroy.materials(td, 1, 2, 2, 12), [(10938, 0.8, 1, 2, 1.2)])   # a weapon: its own row
         self.assertEqual(tsmdestroy.materials(td, 1, 4, 2, 30), [])                     # no row for that item level
 
-    def test_forever_counts_replace_the_classic_table(self):
+    def test_forever_counts_come_before_the_classic_table(self):
         """Checklist B15 (the user: "Yes, use them", 2026-12-07): the product's Wowhead Forever page says what players
-        got from each disenchant; the Classic table is the fallback."""
+        got from each disenchant; without TSM's table they come before ForeverRecipes' Classic one."""
         # 100 disenchants: Strange Dust in 90 (stacks of 1 or 2, half each: 1.5), Lesser Magic Essence in 10
         e = self.world(enchanting=3, forever=(100, [(self.DUST, 90, {'1': 50, '2': 50}), (self.ESSENCE_, 10, None)]))
         d = e.disenchant(self.GREEN)

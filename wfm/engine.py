@@ -469,15 +469,14 @@ class Engine:
         return self._enchanter
 
     def disenchant(self, iid: int) -> dict | None:
-        """What disenchanting one of this item gives: each material's share x what it sells for, from the best source
-        there is (`source_kind`):
-        - 'forever': the item's Wowhead Forever page has Disenchanting counts (checklist B15, the user: "Yes, use them",
-          2026-12-07): what players got;
-        - 'tsm': else TSM's disenchant table, its Forever section (the user's choice, 2026-12-07: "Tsm"): an estimate;
-        - 'classic': else, only when TSM's table isn't there, ForeverRecipes' tables (WoW Classic reference data, its
-          author's provisional estimates; the user's yes to a labelled fallback, 2026-11-19).
-        The Enchanting skill needed is the WoW Classic rule (estimated) either way. None when the item can't be
-        disenchanted (TSM's rules where its table is there) or there is no source."""
+        """What disenchanting one of this item gives: each material's share x what it sells for, from the first source
+        that has the item (`source_kind`; the user, 2026-12-07: "tsm should come first everywhere"):
+        - 'tsm': TSM's disenchant table, its Forever section, by TSM's own rules (tsmdestroy): an estimate;
+        - 'forever': else the item's Wowhead Forever page's Disenchanting counts (checklist B15): what players got;
+        - 'classic': else, only when TSM's table isn't there at all, ForeverRecipes' tables (WoW Classic reference data,
+          its author's provisional estimates; the user's yes to a labelled fallback, 2026-11-19).
+        Wowhead's counts are also compared with TSM's table on Data health. The Enchanting skill needed is the WoW
+        Classic rule (estimated) either way. None when no source has the item."""
         cache = self.__dict__.setdefault('_de_cache', {})
         if iid in cache:
             return cache[iid]
@@ -487,7 +486,16 @@ class Engine:
             cache[iid] = None
             return None
         forever, rows, total, out = self.forever_disenchants().get(iid), [], 0.0, None
-        if forever:
+        tsm = tsmdestroy_mod.materials(td, iid, it.class_id, it.quality, it.item_level) if td else []
+        if tsm:
+            for mid, chance, lo, hi, per in tsm:
+                each = self.sell_value(mid)[0]
+                total += per * each
+                rows.append({'item_id': mid, 'name': self.name(mid), 'chance': chance, 'min': lo, 'max': hi,
+                             'per_de': round(per, 3), 'each': each})
+            out = {'source_kind': 'tsm', 'forever': False, 'small_sample': False,
+                   'source': "TSM's disenchant table, its Forever section (TradeSkillMaster's estimate)"}
+        elif forever:
             for mid, per in forever['items'].items():
                 each = self.sell_value(mid)[0]
                 total += per * each
@@ -497,15 +505,7 @@ class Engine:
             out = {'source_kind': 'forever', 'forever': True, 'times': forever['times'],
                    'small_sample': forever['small_sample'],
                    'source': f"Wowhead Forever: disenchanted {forever['times']:,} times (read {forever['read']})"}
-        elif td:
-            for mid, chance, lo, hi, per in tsmdestroy_mod.materials(td, iid, it.class_id, it.quality, it.item_level):
-                each = self.sell_value(mid)[0]
-                total += per * each
-                rows.append({'item_id': mid, 'name': self.name(mid), 'chance': chance, 'min': lo, 'max': hi,
-                             'per_de': round(per, 3), 'each': each})
-            out = {'source_kind': 'tsm', 'forever': False, 'small_sample': False,
-                   'source': "TSM's disenchant table, its Forever section (TradeSkillMaster's estimate)"} if rows else None
-        elif fr:
+        elif fr and not td:
             pid, _ = foreverrecipes_mod.disenchant_profile(fr, iid, it.class_id, it.subclass_id, it.quality, it.item_level)
             for mid, chance, lo, hi in foreverrecipes_mod.disenchant_materials(fr, pid):
                 each = self.sell_value(mid)[0]
@@ -513,8 +513,9 @@ class Engine:
                 total += per * each
                 rows.append({'item_id': mid, 'name': self.name(mid), 'chance': chance, 'min': lo, 'max': hi,
                              'per_de': round(per, 3), 'each': each})
-            out = {'source_kind': 'classic', 'forever': False, 'small_sample': False,
-                   'source': 'ForeverRecipes disenchant table (WoW Classic reference data, provisional estimates)'}                 if rows else None
+            if rows:
+                out = {'source_kind': 'classic', 'forever': False, 'small_sample': False,
+                       'source': 'ForeverRecipes disenchant table (WoW Classic reference data, provisional estimates)'}
         if out:
             rows.sort(key=lambda r: -r['per_de'] * r['each'])
             skill = foreverrecipes_mod.disenchant_skill(it.quality, it.item_level)

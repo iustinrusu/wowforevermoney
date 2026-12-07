@@ -27,10 +27,10 @@ LOOT = [
     ('Herb and ore nodes', 'counted', 'Wowhead Forever "Gathered/Mined from" counts, Classic node tables labelled'),
     ('Opening containers, clams and lockboxes', 'counted', 'Wowhead Forever "Contains" counts and your own opens'),
     ('Pick Pocket', 'partly', 'read on item pages ("Pick pocketed from"), not yet a farming row'),
-    ('Disenchanting', 'partly', 'Wowhead Forever disenchant counts where the item page is read (2026-12-07); '
-                                'else TSM disenchant table, its Forever section (an estimate, the user chose it over '
-                                'ForeverRecipes Classic table on 2026-12-07; that one only when TSM is missing), '
-                                'labelled "TSM estimate": shown in item details, My bags and "craft and '
+    ('Disenchanting', 'partly', 'TSM disenchant table, its Forever section, first for every item it has (an '
+                                'estimate; the user: TSM first everywhere, 2026-12-07); Wowhead Forever disenchant '
+                                'counts where TSM has no entry; ForeverRecipes Classic table only when TSM is missing. '
+                                'Labelled "TSM estimate": shown in item details, My bags and "craft and '
                                 'disenchant it" rows; estimate rows and small Forever samples are never in Top '
                                 'picks or the plan'),
     ('Quest rewards', 'not counted', 'quest items are worth their vendor price only'),

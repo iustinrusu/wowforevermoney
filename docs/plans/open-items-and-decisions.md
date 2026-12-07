@@ -174,9 +174,10 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       colour into 5 of another; Red sells for 14s, Green 2s): the game data has no player source. Read one spell's
       Wowhead Forever page to find who or what casts them (an object in Un'Goro?); if players can, they are a flip.
       Data health "Item interactions" lists them.
-- [x] B15. (done 2026-12-07, the user: "Yes, use them": Forever counts first; then "Tsm": TSM's disenchant table
-      (its Forever section) for items without counts, ForeverRecipes' only when TSM's is missing; Data health compares
-      them. Project log, Decisions.) (2026-12-07, reading session 12) Forever
+- [x] B15. (done 2026-12-07. The user, in turn: "Yes, use them" (Wowhead counts first), "Tsm" (TSM's table instead of
+      ForeverRecipes' for the rest), "tsm should come first everywhere": TSM's table first for every item it has,
+      Wowhead counts where it has none, ForeverRecipes' only without TSM; Data health compares the counts with TSM's
+      table. Project log, Decisions.) (2026-12-07, reading session 12) Forever
       disenchanting from Wowhead: item pages have a Disenchanting tab with
       Forever counts (Glowstar Rod, disenchanted 59 times: Greater Eternal Essence 46, Illusion Dust 12, Large
       Brilliant Shard 1). The reader already saves it (21 read items have one). The app values disenchanting from

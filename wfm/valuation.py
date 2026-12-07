@@ -6,8 +6,8 @@ Ways to turn an item into gold ("channels"):
 - use it in a recipe (the best craft it goes into),
 - open it (trunks, clams, crates, lockboxes): the expected value of its contents, each valued the same way.
 Disenchanting is shown beside them, never chosen as the best way: it takes an enchanter with the skill, and its
-results come from the item's Wowhead Forever Disenchanting counts where its page is read (2026-12-07), else from
-TSM's disenchant table (an estimate; ForeverRecipes' WoW Classic table only when TSM's is missing), so it informs,
+results come from TSM's disenchant table first (an estimate; the user's choice, 2026-12-07), else from the item's
+Wowhead Forever Disenchanting counts (ForeverRecipes' WoW Classic table only when TSM's is missing), so it informs,
 it doesn't decide (flag `disenchant_more` when it may be worth more).
 
 Why this exists: items whose worth comes from opening them have no AH price (they're often soulbound) and a
