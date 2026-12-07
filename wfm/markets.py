@@ -26,8 +26,8 @@ WOWHEAD = 'https://www.wowhead.com/forever/item={}'
 # the app's rows that are a real way into a market: crafts and flips (profit a day), farming spots (gold an hour).
 # Not the "Farm X" material rows: their "a day" is your share of the whole market's value, not an income.
 KIND_TEXT = {'craft': 'craft', 'vendor_flip': 'vendor flip', 'mob_spot': 'mob farming', 'skin_spot': 'skinning',
-             'herb_spot': 'herbalism', 'mine_spot': 'mining', 'fishing_spot': 'fishing'}
-HOURLY = {'mob_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'fishing_spot'}
+             'herb_spot': 'herbalism', 'mine_spot': 'mining', 'fishing_spot': 'fishing', 'object_spot': 'opening objects'}
+HOURLY = {'mob_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'fishing_spot', 'object_spot'}
 SORTS = {'score': lambda r: -r['score'], 'gold': lambda r: -r['gold_a_day'], 'price': lambda r: -r['price']}
 FILTERS = {'all': lambda r: True, 'yours': lambda r: r['yours'], 'way': lambda r: bool(r['ways']),
            'noway': lambda r: not r['ways']}

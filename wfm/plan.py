@@ -300,7 +300,8 @@ def farm(o) -> dict:
     d = o.detail
     pace = (f"{d['skins_per_hour']:g} skins" if d.get('skins_per_hour') else
             f"{d['casts_per_hour']:g} casts" if d.get('casts_per_hour') else
-            f"{d['nodes_per_hour']:g} nodes" if d.get('nodes_per_hour') else 'the pace')
+            f"{d['nodes_per_hour']:g} nodes" if d.get('nodes_per_hour') else
+            f"{d['opens_per_hour']:g} openings" if d.get('opens_per_hour') else 'the pace')
     gain = o.gph or 0
     if o.kind == 'mob_spot' and d.get('steady_gph') is not None:
         # mob farming counts the steady part: drops you get at least once an hour (the user, 2026-11-28)

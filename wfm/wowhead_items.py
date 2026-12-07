@@ -360,6 +360,14 @@ def object_yields(data: dict) -> dict[int, dict]:
     return _sources(data, None, 'object', 'objects', ('contains', 'mining', 'herbalism', 'fishing'))
 
 
+def opened_objects(data: dict) -> dict[int, dict]:
+    """object id -> what one opening gives, for objects you open rather than gather (checklist B9: a Shellfish Trap,
+    a Giant Clam, a chest, a dungeon crate), in object_yields' shape. Only item pages' "Contained in" (object) tabs and
+    the object's own Contains tab count: a node an item page lists under "Mined from" or "Gathered from", or one whose
+    own page has a Mining or Herbalism tab, is a node (node rows), and a pool's page has a Fishing tab."""
+    return _sources(data, ('contained-in-object',), 'object', 'objects', ('contains',))
+
+
 def as_skinning(data: dict) -> dict:
     """Item pages' "Skinned from" tabs in the skinning snapshot's shape (skinning.py), so they feed skinning spots."""
     items = {}

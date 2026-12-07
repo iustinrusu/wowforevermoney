@@ -24,6 +24,24 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-07 Rows for objects you open (checklist B9; the brief: "add a farming row for objects you open in the
+  world, such as the Shellfish Trap").** Gathering, "Chests & traps" (`Engine.object_spots`, kind `object_spot`): one
+  row per object that is not a herb or ore node or a fishing pool, from Wowhead Forever counts only
+  (`wowhead_items.opened_objects`: item pages' "Contained in" object rows and an object's own Contains tab; "Mined
+  from" / "Gathered from" rows are nodes). Claude's choices, with the reason: (1) objects at fixed spots (traps, clams,
+  relics) get gold an hour at a new setting, `objects_per_hour` (30, a guess like the node paces: how fast they come
+  back in Forever is unknown and many are under water); never the user's logged time. (2) A chest (name: Chest,
+  Footlocker, Strongbox, Lockbox, Booty, Coffer, Cache, Treasure, Crate, Tribute) gets its value per opening only: it
+  appears at a few of many spawn points at a time, so no pace fits; GatherLite types traps and clams as containers too,
+  so the name is what tells them apart. (3) An object only in dungeons is value per opening, like dungeon mobs. (4)
+  One row per object id, not per zone: Wowhead counts each kind of chest apart (seven kinds of Solid Chest, each with
+  its own zones and loot), so a zone average would mix loot tables. (5) Where: QuestieDB's Forever spawns, plus the
+  zones Wowhead names; not GatherLite's positions, which file several kinds under one id (`solid_chest`: 8 ids;
+  `giant_clam`: 2744, 19017, 19018). (6) The market limit as for mob farming: an hour's loot at the pace (one opening's
+  for a chest or dungeon object). (7) Top picks: fixed-spot rows with 50+ openings, out of dungeons; a row with only
+  some contents counted ("only some contents counted", the object's own page unread) never sets what your time is
+  worth, like mob rows with only some drops.
+
 - **2026-12-06 Per drop, the Wowhead page with more kills wins (the user: "Yes, fix it here").** A mob's (or node's)
   own page used to replace everything the item pages said about it, whatever the sample. The pages are read on
   different days, so an item page read later can count far more kills: Plague Monstrosity's own page (2026-11-27)
@@ -768,6 +786,14 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-07 (B9, objects) GatherLite's `scripts/nodes.lua` types "Large Chunk of Amber" (656333) and "Chunk of Amber"
+  (656332), Forever-only objects in Teldrassil, as **ore** (Wowhead Forever: 1,841 of 1,919 and 740 of 786 openings
+  gave Copper Ore). It groups several object ids under one node: `solid_chest` 2850, 2852, 2855, 2857, 4149, 153451,
+  153453, 153454; `giant_clam` 2744, 19017, 19018; `battered_chest` 2843, 2849, 106318, 106319. QuestieDB files some
+  dungeon objects under its own zone ids, which the game's AreaTable lacks (Dire Maul North 10022, West 10025;
+  Blackrock Depths - Shadowforge City 1585); its `support/Forever/Zones/subZoneToParentZone.lua` maps them (10022 ->
+  2557 Dire Maul, 1585 -> 1584). Shellfish (13545) is cheap: 98c lowest listing, 29c region sale, 214 sold a day.
+
 - 2026-12-06 (TargetKit 1.5.10's log, Black Slayers, 89 TK Find presses) Within one macro run, a line's [dead] sees
   the target a /target line before it set: with a living mob targeted before the press, "/target Black Slayer" took
   the closest of that name, a corpse, and the next line "/targetenemy [dead,nohelp]" ran (TargetNearestEnemy in the
@@ -1075,6 +1101,27 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-07** Rows for objects you open (checklist B9 done; Decisions). `wowhead_items.opened_objects`,
+  `Engine.object_spots` (kind `object_spot`, in `HOURLY_KINDS`, Top picks rule, "with your own materials" rates, the
+  Market tab's ways in, the plan's farming step), setting `objects_per_hour` (30), `questie.load_parent_zones`
+  (QuestieDB's sub-zone table: dungeon wings land in their dungeon). Page: Gathering, "Chests & traps" (two tables:
+  objects at fixed spots by gold an hour, chests and dungeon objects by worth per opening; "How this is worked out",
+  hover help on the columns), row details (zones with spawn points, openings an hour, each item's chance and "seen N
+  of M", a link to the object's Wowhead Forever page), flags "only some contents counted", "openings/hour from
+  Settings", "random spots"; Settings "Objects opened per hour"; README. No Wowhead pages read, no downloads. On the
+  real data (level 60): 52 rows, 4 at fixed spots: Giant Clam in Stranglethorn Vale 23s 40c an opening, 7g 2s an hour
+  (Blue Pearl, 1,973 of 2,082; it reaches Top picks, #7 of the hourly ones), Thaurissan Relic 1g 29s (16 openings,
+  small sample), Giant Clam in Wetlands 14s 59c, Shellfish Trap in Desolace 9s 96c (1,251 of 1,484; Shellfish sells
+  for 29c). Best per opening: A Dusty Tome (Dire Maul) 3g 41s on 17 openings, Dark Coffer (Blackrock Depths) 1g 56s,
+  Gordok Tribute 1g 52s; best open-world chest: Supply Crate (Zephras Isle and Stratholme) 42s, Solid Chest
+  (Eastern Plaguelands) 20s. Every row is "only some contents counted": no object's own page is read with a Contains
+  tab yet (only Strange Debris, a pool). Tests: 10 new (`tests/test_objects.py`); 508 pass. `tools/screenshots.py
+  check`: 26 views, no problems, run against a test copy of the app on port 8790 with a copy of `data/` (nothing
+  written into WoW: no addon copy, Prices.lua or Checks.lua); the new view checked by hand in the browser pane, wide
+  and 375 px (no sideways scroll), the details drawer, and the setting (45 an hour: the clam 8g 76s, the pearl market
+  caps it). Left for later: the Mining rows don't know the amber chunks in Teldrassil (GatherLite: ore; Verified
+  facts); an object's own page would complete its contents; which chests are locked.
 
 - **2026-12-07** A mob row's "Times looted in Forever" shows both samples (the user: "Times looted label first").
   Since 2026-12-06 it was the biggest count behind any drop (Plague Monstrosity 398, the Essence of Water page),

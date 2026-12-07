@@ -144,7 +144,14 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       the recipe trainer fees it lists: labelled "Classic database", not Forever fact. Next time you train a rank or a
       recipe, tell Claude what the trainer asked for (or send a screenshot of the trainer window). If it differs,
       Claude can make the addon read the trainer window, so the fees become Forever data.
-- [ ] B9. (2026-11-20: all 4 pages read. Mote of Unstable Magic: 60 Forever mobs, 68 new mob farming rows, mostly
+- [x] B9. (done 2026-12-07: Gathering, "Chests & traps": one row per object you open that is not a herb, an ore vein
+      or a fishing pool, from the Wowhead Forever counts already read (52 objects, no new pages). Shellfish Trap,
+      Desolace: 1,251 of 1,484 openings, about 1 Shellfish an opening; Shellfish sells for about 29c, so about 10s an
+      hour at 30 openings. The best: Giant Clam in Stranglethorn Vale, 95% of 2,082 openings gave a Blue Pearl, about
+      7g an hour. Chests and dungeon objects show their worth per opening, without an hour. Still open, for later:
+      what one opening gives is a floor until each object's own page is read (only its items with a read page count),
+      and whether a chest is locked.)
+      (2026-11-20: all 4 pages read. Mote of Unstable Magic: 60 Forever mobs, 68 new mob farming rows, mostly
       dungeon bosses; best open-world: Blackmaw Devotee in Blackmaw Hold. Shellfish: only from Shellfish Traps in
       Desolace, 84% of openings (1-2 each); the app has no row for opening objects like that yet. Pristine Black
       Diamond: a rare world drop in Forever (1 in 200-1,200 kills). Vulture Gizzard: one Forever mob, 27% of kills.

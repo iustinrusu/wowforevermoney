@@ -36,6 +36,7 @@ DEFAULTS = {
     'farm_target_gold': 100,        # the gold an hour mob farming aims for (the user, 2026-11-28): farms that reach it are marked
     'herb_nodes_per_hour': 40,      # herb nodes gathered per hour (until the addon measures it)
     'ore_nodes_per_hour': 40,       # ore nodes mined per hour (until the addon measures it)
+    'objects_per_hour': 30,         # traps, clams and other objects at fixed spots opened per hour (checklist B9)
     # Drop rates come from Wowhead Forever's large samples. Your own catch logs are small, mix pools with open
     # water and can be incomplete, so they're only used for your pace and got-away rate unless you turn this on.
     'own_logs_for_rates': False,

@@ -48,7 +48,7 @@ EVENT_NPCS = {15012: 'Harvest Festival'}
 # the numbers shown: a pick with doubtful prices ranks below an equally good one with solid prices.
 DOUBT = {'price_check': 0.7, 'price_check_fails': 0.4, 'listed_far_above_sales': 0.8, 'sale_price_outlier': 0.7, 'slow_to_sell': 0.7, 'crowded': 0.7, 'sells_lower': 0.6, 'price_looks_off': 0.6, 'none_listed': 0.8, 'mat_not_listed': 0.8, 'small_sample': 0.8,
          'limited_mat': 0.9, 'limited_stock': 0.9, 'seasonal': 0.9, 'vendor_price_unconfirmed': 0.95,
-         'skill_estimated': 0.95, 'tool_unchecked': 0.9, 'classic_disenchant': 0.6, 'assumed_rate': 0.95, 'assumed_kill_rate': 0.9, 'skins_partial': 0.95, 'classic_yields': 0.85, 'dungeon': 0.6, 'snapshot': 0.9, 'craft_limited_demand': 0.8}
+         'skill_estimated': 0.95, 'tool_unchecked': 0.9, 'classic_disenchant': 0.6, 'assumed_rate': 0.95, 'assumed_kill_rate': 0.9, 'assumed_object_rate': 0.9, 'skins_partial': 0.95, 'classic_yields': 0.85, 'dungeon': 0.6, 'snapshot': 0.9, 'craft_limited_demand': 0.8}
 
 
 def vendor_sell(item) -> int:
@@ -70,7 +70,7 @@ ROI_KINDS = ('craft', 'vendor_flip', 'ah_to_vendor', 'realm_dip')
 
 
 # Ranking (Engine.rank). Score = expected profit x how sure we are x risk x can-do-now x problems x preference.
-HOURLY_KINDS = ('fishing_spot', 'fishing_zone', 'farm_zone', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot')
+HOURLY_KINDS = ('fishing_spot', 'fishing_zone', 'farm_zone', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot', 'object_spot')
 ELITE = {1, 2, 3}          # Wowhead classification (Questie rank): elite, rare elite, boss; 4 = rare
 # Steady and rare drops (the user, 2026-11-28: "I want consistent farms, not extremely low drops", then "Essence of
 # Water is a farm I like, the drop is not very steady, but still high compared to rare epic items ... this is the way we
@@ -114,6 +114,17 @@ DEFAULT_TIME_VALUE = 20000   # 2g an hour when no Forever-backed farming spot is
 DAILY_ROUTINE = 1.0         # "Daily routines" (was "Do these now") need about one sale a day or more; slower = occasional flip
 
 COOLDOWN_MIN_MS = 10 * 60 * 1000   # a recipe cooldown of 10+ minutes limits how many you can make a day
+
+# Objects you open in the world (checklist B9, 2026-12-07): Shellfish Traps, Giant Clams, chests, dungeon crates.
+# Openings an hour of an object at fixed spots (Settings: objects_per_hour); a guess like the node paces: how fast traps
+# and clams come back in Forever is not known, and they are often under water.
+OBJECTS_PER_HOUR = 30
+# A chest appears at a few of many spawn points at a time (Battered Chest: 25-41 points a zone), so there is no pace to
+# farm it by: its value is per chest found. Claude's choice, from the name (GatherLite types traps and clams as
+# containers too, so its types can't tell them apart).
+CHEST_NAME = re.compile(r'\b(Chest|Footlocker|Strongbox|Lockbox|Booty|Coffer|Cache|Treasure|Crate|Tribute)\b')
+# fishing pools that a page lists as "Contained in" (Strange Debris, Durotar): the Fishing tab, not an object row
+POOL_NAME = re.compile(r'\b(School|Swarm|Debris|Wreckage|Oil Spill|Elemental Water)$')
 
 
 def cooldown_per_day(recipe) -> float | None:
@@ -1615,6 +1626,96 @@ class Engine:
                                          if any_forever else 'WoW Classic loot tables')}))
         return out
 
+    def object_spots(self, best_use: dict[int, dict]) -> list[Opportunity]:
+        """Objects you open in the world that are not herb or ore nodes or fishing pools (checklist B9): one row per
+        object. What one opening gives: Wowhead Forever counts read by hand (wowhead_items.opened_objects: the item
+        pages' "Contained in" rows, or the object's own page). Where: QuestieDB's Forever spawns (not GatherLite's
+        positions: it files several kinds of chest or clam, each with its own loot, under one id). An object at fixed
+        spots (a Shellfish Trap, a Giant Clam) gets gold an hour at the openings-an-hour setting, never your logged
+        time; a chest (random spots, a few at a time) or a dungeon object gets its value per opening only, and its loot
+        is counted as one opening's against the market limit."""
+        pages = getattr(self.w, 'forever_pages', None) or {}
+        found = wowhead_items.opened_objects(pages)
+        if not found:
+            return []
+        q, gd = self.q, self.gd
+        herb_names = {it.name for it in gd.items.values() if it.class_id == 7 and it.subclass_id == 9}
+        gl_types = (getattr(self.w, 'gatherlite', None) or {}).get('types') or {}
+        pools = set(getattr(getattr(self.w, 'classic_fishing', None), 'pools', None) or {})
+        per_hour = float(self.s.get('objects_per_hour') or OBJECTS_PER_HOUR)
+        level = int(self.s.get('level') or 0)
+        parents = getattr(q, 'parent_zones', None) or {}
+        zone_of = lambda z: z if z in gd.zones else parents.get(z, z)    # Dire Maul North 10022 -> Dire Maul
+        out = []
+        for oid, y in found.items():
+            ob = (q.objects.get(oid) if q else None) or {}
+            name = ob.get('name') or y['name'] or f'object {oid}'
+            if (nodes.node_kind(name, herb_names) or ORE_NODE.search(name) or gl_types.get(oid) in ('herb', 'ore', 'fishing')
+                    or oid in pools or POOL_NAME.search(name)):
+                continue                       # a node (Herbalism, Mining rows) or a fishing pool (Fishing rows)
+            spawns = ob.get('spawns') if isinstance(ob.get('spawns'), dict) else {}
+            zones: dict[int, int] = {}
+            for z, c in spawns.items():
+                z = zone_of(int(z))
+                if z > 0:
+                    zones[z] = zones.get(z, 0) + len(c)
+            for z in y.get('zones') or []:     # zones Wowhead's rows name where QuestieDB has no spawn
+                if z and z > 0:
+                    zones.setdefault(zone_of(int(z)), 0)
+            if not zones and ob.get('zoneID'):
+                zones[zone_of(int(ob['zoneID']))] = 0
+            # an id the game doesn't know is never open world (QuestieDB's ids for dungeon wings, mapped above)
+            in_world = {z: c for z, c in zones.items() if z in gd.zones and not gamedata.is_instance(gd, z)}
+            dungeon = bool(zones) and not in_world
+            chest = bool(CHEST_NAME.search(name))
+            hourly = not dungeon and not chest
+            pace = per_hour if hourly else 1.0     # a chest or a dungeon object: one opening's loot
+            worth = {i: self.loot_worth(i, best_use, c, pace) for i, c in y['items'].items()}
+            value = sum(c * worth[i] for i, c in y['items'].items())
+            if value <= 0:
+                continue
+            where = sorted(in_world or zones, key=lambda z: (-(in_world or zones)[z], gd.zones.get(z, '')))
+            zname = gd.zones.get(where[0], f'zone {where[0]}') if where else 'unknown zone'
+            more = len(where) - 1
+            flags = ['wowhead_forever']
+            if not y['complete']:
+                flags.append('contents_partial')
+            if y['small_sample']:
+                flags.append('small_sample')
+            if dungeon:
+                flags.append('dungeon')
+            elif chest:
+                flags.append('random_spawns')
+            else:
+                flags.append('assumed_object_rate')
+            zl = self.zone_level(where[0]) if where else None
+            doable, needs = True, ''
+            if zl and level and zl > level + skinning.LEVEL_REACH:
+                flags.append('zone_above_you')
+                doable, needs = False, f'Level {int(zl) - skinning.LEVEL_REACH}+ (most mobs here are level {int(zl)}+; you are {level})'
+            contents = sorted(({'item_id': i, 'name': self.name(i), 'per_open': round(c, 4), 'value': worth[i],
+                                'count': y['counts'][i][0], 'opened': y['counts'][i][1],
+                                'item_page': i in (y.get('from_item_pages') or set())}
+                               for i, c in y['items'].items()), key=lambda d: -d['per_open'] * d['value'])
+            if hourly:
+                for d in contents:
+                    d['per_hour'] = round(d['per_open'] * pace, 2)
+            out.append(Opportunity(
+                kind='object_spot', key=f'object:{oid}', item_id=contents[0]['item_id'],
+                title=f'Open {name} in {zname}' + (f' (and {more} more zone{"s" if more > 1 else ""})' if more > 0 else ''),
+                profit_unit=int(value), cost_unit=0, units_day=0, daily=0,
+                gph=int(value * pace) if hourly else None, doable=doable, needs=needs, profession=None,
+                preferred=False, flags=flags,
+                detail={'object': oid, 'name': name, 'zone': zname, 'zone_id': where[0] if where else None,
+                        'zones': [{'zone_id': z, 'zone': gd.zones.get(z, f'zone {z}'), 'spawns': zones[z],
+                                   'dungeon': z not in in_world} for z in sorted(zones, key=lambda z: -zones[z])],
+                        'zone_level': int(zl) if zl else None, 'opened': y['looted'], 'own_page': bool(y['complete']),
+                        'contents': contents[:12], 'what': 'dungeon' if dungeon else 'chest' if chest else 'fixed',
+                        'opens_per_hour': round(per_hour, 1) if hourly else None,
+                        'pace_source': 'your openings-an-hour setting' if hourly else None, 'read': y['read'],
+                        'source': 'Wowhead Forever "Contained in" counts' + (" and the object's own page" if y['complete'] else '')}))
+        return out
+
     def valuer(self, best_use: dict[int, dict] | None = None) -> valuation.Valuer:
         """Item values through every channel (AH, vendor, crafting, opening it), built once per run."""
         if self._valuer is None or (best_use is not None and self._valuer.best_use is not best_use):
@@ -2017,7 +2118,8 @@ class Engine:
         # no snipe rows (AH -> vendor, cheap relists): one-off listings in hour-old data (the user, 2026-11-15)
         all_opps = (self.crafts() + self.vendor_flips()
                     + self.gathering(best_use) + logged + self.fishing_spots(best_use)
-                    + self.skinning_spots(best_use) + self.node_spots(best_use) + self.mob_spots(best_use))
+                    + self.skinning_spots(best_use) + self.node_spots(best_use) + self.mob_spots(best_use)
+                    + self.object_spots(best_use))
         min_spd = float(self.s.get('min_sold_per_day', 0.5))
         self.profit_views(all_opps)
         for o in all_opps:
@@ -2029,8 +2131,10 @@ class Engine:
                 o.flags.extend(f for f in liq['flags'] if f not in o.flags)
         # what an hour of your time is worth: half the best farming spot backed by Forever data (rates from Wowhead
         # Forever counts at the paces in Settings; never your own logged time). A setting can fix it. Mob farming with
-        # only some drops counted (no coins or gray items yet) is a floor, so it never sets what your time is worth.
-        best = max((o.gph or 0 for o in all_opps if self._hourly_ok(o) and 'drops_partial' not in o.flags), default=0)
+        # only some drops counted (no coins or gray items yet) is a floor, so it never sets what your time is worth;
+        # nor does an object with only some of its contents counted.
+        best = max((o.gph or 0 for o in all_opps if self._hourly_ok(o)
+                    and not {'drops_partial', 'contents_partial'} & set(o.flags)), default=0)
         fixed = float(self.s.get('time_value_gold') or 0) * COPPER_PER_GOLD
         self.time_value = int(fixed or (best * TIME_VALUE_SHARE if best else DEFAULT_TIME_VALUE))
         self.time_value_source = 'your setting' if fixed else ('half the best Forever farming spot' if best else 'default')
@@ -2074,7 +2178,7 @@ class Engine:
 
     def gather_rates(self, opps: list) -> dict[int, dict]:
         """item -> the best Forever-backed spot that gives it: units an hour and the spot (skinning, mob, herb and ore
-        rows at the Settings paces; never your own logged time). For "with your own materials"."""
+        rows, objects you open, at the Settings paces; never your own logged time). For "with your own materials"."""
         best: dict[int, dict] = {}
 
         def put(iid, per_hour, o):
@@ -2093,6 +2197,9 @@ class Engine:
                 for m in usable[:1]:
                     for x in m.get('items') or []:
                         put(x['item_id'], x['share'] * ph, o)
+            elif o.kind == 'object_spot':
+                for x in d.get('contents') or []:
+                    put(x['item_id'], x['per_open'] * (d.get('opens_per_hour') or 0), o)
             elif o.kind in ('herb_spot', 'mine_spot'):
                 ph = d.get('nodes_per_hour', 40)
                 for n in (d.get('nodes') or [])[:1]:
@@ -2252,7 +2359,8 @@ class Engine:
         return bool(o.gph and o.doable and not ({'classic_unconfirmed', 'classic_yields'} & set(o.flags))
                     and (o.kind != 'fishing_spot' or (o.detail.get('confirmed_by') and 'small_sample' not in o.flags))
                     and (o.kind != 'skin_spot' or 'small_sample' not in o.flags)
-                    and (o.kind != 'mob_spot' or not ({'small_sample', 'elite', 'dungeon', 'everloot'} & set(o.flags))))
+                    and (o.kind != 'mob_spot' or not ({'small_sample', 'elite', 'dungeon', 'everloot'} & set(o.flags)))
+                    and (o.kind != 'object_spot' or not ({'small_sample', 'dungeon'} & set(o.flags))))
 
     def top_picks(self, opps: list[Opportunity], n: int = 15) -> dict:
         bonus = float(self.s.get('switch_bonus', 1.5))

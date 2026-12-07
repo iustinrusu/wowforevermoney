@@ -38,7 +38,7 @@ const cdHours = (o) => { const d = (o && o.detail) || {}; return d.cooldown_limi
 const cdEvery = (h) => h >= 24 ? daysText(h / 24) : `${num(h, h < 10 ? 1 : 0)} ${Math.abs(h - 1) < 0.05 ? 'hour' : 'hours'}`;
 const cdTip = (o) => `Its cooldown allows one craft every ${cdEvery(cdHours(o))}, so it earns ${moneyText(o.profit_unit)} on the day you craft it and nothing in between. Averaged over those days that is ${moneyText(o.daily)} a day, the figure used to rank it against things you can do every day.`;
 const ago = (ts) => { if (!ts) return 'never'; const s = Date.now() / 1000 - ts; if (s < 90) return `${Math.round(s)}s ago`; if (s < 5400) return `${Math.round(s / 60)} min ago`; if (s < 172800) return `${(s / 3600).toFixed(1)} h ago`; return `${(s / 86400).toFixed(1)} days ago`; };
-const KIND = {mob_spot: 'Mob farming', farm_zone: 'Farming spot', craft: 'Craft', vendor_flip: 'Vendor → AH', ah_to_vendor: 'AH → vendor', realm_dip: 'Cheap relist', gather: 'Farm', fishing_zone: 'Fishing spot', fishing_spot: 'Fishing spot'};
+const KIND = {mob_spot: 'Mob farming', object_spot: 'Opening objects', farm_zone: 'Farming spot', craft: 'Craft', vendor_flip: 'Vendor → AH', ah_to_vendor: 'AH → vendor', realm_dip: 'Cheap relist', gather: 'Farm', fishing_zone: 'Fishing spot', fishing_spot: 'Fishing spot'};
 const FLAGS = {
   none_listed: ['warn', 'nothing listed now', 'No listings on your realm right now; price is the market average'],
   no_realm_data: ['warn', 'region price only', 'No realm data; using the region average'],
@@ -118,6 +118,9 @@ const FLAGS = {
   elite: ['warn', 'elite', 'An elite, rare elite or boss: hard to kill alone and few of them, so it is kept out of Top picks'],
   skin_extra: ['', 'skinnable', 'Can be skinned, but not with your Skinning skill (or you do not have Skinning): the skin is not counted. The row says what it would add'],
   classic_gathers: ['', 'gathers per node: Classic', 'A vein can be mined more than once before it is used up; how many times comes from the WoW Classic tables (Forever may differ). Wowhead counts each gather on its own'],
+  assumed_object_rate: ['', 'openings/hour from Settings', 'Gold per hour uses your openings-an-hour number in Settings (30 by default): how many of these objects you open in an hour. How fast they come back after someone opens them in Forever is not known, so the number is a guess; your own time is never used, because time in a zone includes questing and travel'],
+  contents_partial: ['warn', 'only some contents counted', "Only the items whose Wowhead Forever item pages are read so far count (materials first); the object's own page is not read yet, so coins and other items it gives are not counted and an opening is worth at least this"],
+  random_spawns: ['', 'random spots', 'A chest appears at a few of its many spawn points at a time, wherever one is free, so there is no pace to farm it by: the value is what one chest gives when you come across it. Some chests are locked (Lockpicking or a key); the app does not know which yet'],
   assumed_node_rate: ['', 'nodes/hour from Settings', 'Gold per hour uses your nodes-per-hour number in Settings; your own gathering time is never used, because time in a zone includes questing and travel'],
   yield_unknown: ['warn', 'some yields unknown', 'A node here is not in the Classic tables (new in Forever?): counted as one of its herb or ore'],
   rare_nodes_extra: ['', 'rare node extra', 'Black Lotus spawns here but is rare (few of its spawn points are active at once): listed, not counted in the average'],
@@ -136,6 +139,7 @@ const npcLink = (id, name) => id ? `<a class="npc" href="https://www.wowhead.com
 // a farming row's title with its mobs' names linked: "Kill Toxic Horror in Felwood", "Skin in Felwood: Angerclaw Grizzly, ..."
 const farmTitle = (o) => {
   const d = (o && o.detail) || {}, t = String((o && o.title) || '');
+  if (o.kind === 'object_spot' && d.object && d.name && t.includes(d.name)) return esc(t).replace(esc(d.name), objectLink(d.object, d.name));
   const mobs = o.kind === 'mob_spot' && d.npc ? [{npc: d.npc, name: t.replace(/^(Spend an hour: )?Kill /, '').replace(new RegExp(' in ' + String(d.zone || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'), '')}]
     : (d.mobs || []).filter((m) => m.npc && m.name);
   // longest names first, through placeholders, so "Devilsaur" is never linked inside "Tyrant Devilsaur"
@@ -147,6 +151,8 @@ const farmTitle = (o) => {
   }
   return out.replace(/\u0000(\d+)\u0000/g, (_, i) => links[+i]);
 };
+// an object (a trap, a clam, a chest) linked to its Wowhead Forever page, like mobs and items
+const objectLink = (id, name) => `<a class="npc" href="https://www.wowhead.com/forever/object=${+id}" target="_blank" rel="noopener" data-wowhead="object=${+id}&domain=forever" title="Open on Wowhead">${esc(name)}</a>`;
 const itemLink = (id, name, q) => `<a class="q${q ?? 1}" href="https://www.wowhead.com/forever/item=${id}" target="_blank" rel="noopener" data-wowhead="item=${id}&domain=forever">${esc(name)}</a>`;
 // ---------- motion (the Night watch look, 2026-11-20) ----------
 // Settings "Motion": 'system' follows the system's reduce-motion setting (Windows: Settings > Accessibility > Visual
@@ -329,7 +335,7 @@ function oppTable(rows, opts = {}) {
     const cells = cols.map((c) => {
       if (c === 'title') {
         const name = o.name || o.title;
-        const label = ['fishing_zone', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'farm_zone', 'mob_spot'].includes(o.kind) ? farmTitle(o) : esc(o.title).replace(esc(name), itemLink(o.item_id, name, o.quality));
+        const label = ['fishing_zone', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'farm_zone', 'mob_spot', 'object_spot'].includes(o.kind) ? farmTitle(o) : esc(o.title).replace(esc(name), itemLink(o.item_id, name, o.quality));
         return `<td>${tickButton(o.key, o.kind)}${label}${o.needs ? `<div class="needs">needs ${esc(o.needs)}</div>` : ''}${o.tip ? `<div class="pill">💡 ${esc(o.tip)}</div>` : ''}${doneNote(o)}</td>`;
       }
       if (c === 'rank') return rankCell(ranks.get(o.key));
@@ -550,6 +556,7 @@ const GATHER = [
   {k: 'herbalism', label: 'Herbalism', icon: '🌿', prof: 'Herbalism', type: 'primary', what: 'Pick herbs'},
   {k: 'mining', label: 'Mining', icon: '⛏️', prof: 'Mining', type: 'primary', what: 'Mine ore veins'},
   {k: 'mobs', label: 'Mob farming', icon: '⚔️', prof: null, type: 'anyone', what: 'Kill mobs for coins and drops'},
+  {k: 'objects', label: 'Chests & traps', icon: '🦪', prof: null, type: 'anyone', what: 'Open traps, clams, chests and crates you find in the world or in dungeons'},
   {k: 'materials', label: 'Materials', icon: '📦', prof: null, type: 'worth each', what: 'What each farmed material is worth'},
 ];
 
@@ -750,7 +757,7 @@ async function levellingPanel() {
 // ---------- done for today (done.py): tick a suggestion, the next best takes its place ----------
 const ROWS = {};
 const TICK_KINDS = new Set(['craft', 'vendor_flip', 'routine', 'cooldown', 'big_flip', 'farm', 'cash_ah', 'cash_vendor',
-  'cash_open', 'cash_mail', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot']);
+  'cash_open', 'cash_mail', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot', 'object_spot']);
 const tickButton = (key, kind, plan) => key && TICK_KINDS.has(kind)
   ? `<button class="tick" data-tick="${esc(key)}" ${plan ? `data-plan="${esc(JSON.stringify({title: plan.title, count: plan.count || plan.quantity || null, kind}))}"` : ''} title="Done for today: it leaves the plan and Top picks, and the next best takes its place">✓</button>` : '';
 const doneNote = (o) => { const t = (o.detail || {}).done_today; return t && t.done < t.of ? `<div class="pill">done today: ${num(t.done, 0)} of ${num(t.of, 0)}; ${num(o.units_day, 1)} left</div>` : ''; };
@@ -926,6 +933,18 @@ const VIEWS = {
         ${how(`One row per mob. Value per kill = for each drop, how often it dropped in Forever (Wowhead's "Dropped by" counts: drops / times looted) × its average stack × what it is worth to you, plus a skin if you can skin it (Classic skill rule: level × 5 above level 20). Where the mob's own Wowhead Forever page was read, every item it dropped counts (gray items and gear too) and its coins (the page's "Worth"); elsewhere only drops whose item pages are read count (materials first), so coins, gray items and gear are missing and the value is a floor ("only some drops counted"). The pages are read on different days, so where an item's page counts more kills of the mob than the mob's own page, that drop's rate comes from the item's page (marked "item page" in the row's details). Gold/hour = value per kill × kills per hour: ${num(STATE.settings.kills_per_hour || 60, 0)} from Settings for a typical mob of your level, scaled by the mob's health (a mob with more health dies more slowly, one with less faster, from half to 1.5 times as many): its health from its Wowhead Forever page where read, else the typical health at its level (WoW Classic rule). Mobs up to 3 levels above you count as doable. Elites, bosses, dungeon mobs and mobs looted fewer than 50 times stay out of Top picks. <b>Steady and rare drops:</b> a drop you get less than once an hour on average (a recipe or an epic in hundreds of kills) is a rare drop; the rest (Essence of Water at about 1 in 7 kills, cloth, hides) is steady. The table is ranked by the steady gold an hour, because an hour can easily bring none of the rare drops; "All drops / hour" adds them at their average. Quest-type items that don't bind (Vulture Gizzard, Basilisk Brain, Encrypted Twilight Text) sell on the AH like any other item and count.`)}
         ${mobTarget(onlyDoable(mobs))}<div class="controls">${doableBox}</div>${oppTable(onlyDoable(mobs), {cols: ['title', 'profit_unit', 'steady', 'gph', 'flags'], export: false, heads: {profit_unit: 'Per kill', gph: 'All drops / hour'}, headTips: {gph: 'Gold an hour from every drop, rare ones too, at their average: what many hours of it average out to. One hour can bring less (or much more) when rare drops are part of it.'}, empty: 'No Wowhead Forever drop counts read yet.'})}</div>`
         + (m.length ? `<div class="panel"><h2>Your loot log <small>what ForeverMoneyBridge saw you loot: a log, never a rate</small></h2>${oppTable(m, {cols: ['title', 'profit_unit', 'flags'], export: false})}</div>` : '');
+    } else if (sel === 'objects') {
+      const rows = await api('/api/opps?kind=object_spot&limit=300');
+      const hourly = (o) => o.gph !== null && o.gph !== undefined;
+      const fixed = onlyDoable(rows.filter(hourly));
+      const once = onlyDoable(rows.filter((o) => !hourly(o))).sort((a, b) => b.profit_unit - a.profit_unit);
+      const perOpen = 'What one opening gives on average: for each item, how often it came out of this object in Forever (Wowhead\'s "Contained in" counts: openings that gave it / all openings Wowhead counted) x the average stack x what one is worth to you. Click a row for each item.';
+      body = `<div class="panel"><h2>Objects at fixed spots <small>traps, clams and the like: Wowhead Forever counts of what one opening gives</small></h2>
+        ${how(`One row per kind of object you open that is not a herb, an ore vein or a fishing pool. What one opening gives comes from <b>Wowhead Forever</b> pages read by hand: an item's "Contained in" tab counts how many of the object's openings gave it (the Shellfish Trap in Desolace: 1,251 of 1,484 openings gave 1 or 2 Shellfish), or the object's own page where it is read (then every item it gives counts). Where it is read only from item pages, only those items count (materials first), so an opening is worth at least that ("only some contents counted"). Where the objects are: QuestieDB's Forever spawn points, plus the zones Wowhead names. Gold/hour = value per opening x openings an hour: ${num(STATE.settings.objects_per_hour || 30, 0)} from Settings, a guess, because how fast these objects come back in Forever is not known; your own time is never used. A zone whose mobs are more than 3 levels above you is marked, as for nodes. Objects opened fewer than 50 times in Wowhead's counts (a small sample) stay out of Top picks.`)}
+        <div class="controls">${doableBox}</div>${oppTable(fixed, {cols: ['title', 'profit_unit', 'gph', 'flags'], export: false, heads: {profit_unit: 'Per opening'}, headTips: {profit_unit: perOpen, gph: 'Gold an hour: the value per opening x how many you open in an hour (Settings, "Objects opened per hour"). Never your own logged time.'}, empty: 'No Wowhead Forever counts read yet for objects at fixed spots.'})}</div>
+        <div class="panel"><h2>Chests and dungeon objects <small>worth per opening, for when you come across one</small></h2>
+        <div class="hint">A chest appears at a few of its many spawn points at a time, so there is no pace to farm it by, and a dungeon object comes once a run: these rows show what one opening gives, not gold an hour, and never reach Top picks. The game has several kinds of chest under one name (several Solid Chests, each with its own zones and loot): Wowhead counts each kind apart, so each has its own row with the zones it is found in. Some chests are locked (Lockpicking or a key); the app does not know which yet.</div>
+        ${oppTable(once, {cols: ['title', 'profit_unit', 'flags'], export: false, heads: {profit_unit: 'Per opening'}, headTips: {profit_unit: perOpen + ' The market limit counts one opening\'s loot.'}, empty: 'No Wowhead Forever counts read yet for chests or dungeon objects.'})}</div>`;
     } else {
       const rows = await api('/api/opps?kind=gather&limit=600');
       body = `<div class="panel"><h2>What farmed materials are worth <small>per unit: best of selling on AH, to a vendor, or crafting it</small></h2>
@@ -1042,6 +1061,7 @@ const VIEWS = {
       <div>Fishing skill bonus</div><div><input type="number" id="s-fbonus" placeholder="auto" value="${s.fishing_skill_bonus ?? ''}"> <span class="pill">leave empty to work it out from your bags, bank and gear (best pole + best lure + fishing hat and boots); type a number to override. Fewer fish get away when your skill plus this beats the zone's skill</span></div>
       <div>Herb nodes per hour</div><div><input type="number" id="s-hph" value="${s.herb_nodes_per_hour || 40}"> <span class="pill">until ForeverMoneyBridge has 10+ minutes of your herbalism</span></div>
       <div>Ore nodes per hour</div><div><input type="number" id="s-oph" value="${s.ore_nodes_per_hour || 40}"> <span class="pill">until ForeverMoneyBridge has 10+ minutes of your mining</span></div>
+      <div>Objects opened per hour</div><div><input type="number" id="s-objph" value="${s.objects_per_hour || 30}"> <span class="pill">traps, clams and other objects at fixed spots (the Shellfish Traps in Desolace, the Giant Clams in Stranglethorn Vale) you open in an hour: used for their gold per hour on Gathering, "Chests &amp; traps". How fast they come back after someone opens them in Forever is not known, so keep it modest. Chests and dungeon objects have no hourly figure</span></div>
       <div>Your time is worth</div><div><input type="number" step="0.5" id="s-tv" value="${s.time_value_gold || ''}" placeholder="auto"> gold an hour <span class="pill">blank = half your best measured farming. Routines that earn less than their time is worth are marked "not worth your time"</span></div>
       <div>Kills per hour</div><div><input type="number" id="s-kph" value="${s.kills_per_hour || 60}"> <span class="pill">mobs of your level you kill (and skin) in an hour of farming: used for skinning and mob farming gold per hour; mob farming scales it by each mob's health</span></div>
       <div>Mob farming target</div><div><input type="number" id="s-target" value="${s.farm_target_gold ?? 100}"> gold an hour <span class="pill">the Mob farming tab marks the farms whose steady drops (ones you get at least once an hour) reach this, and says how far the best one is from it</span></div>
@@ -1148,7 +1168,7 @@ function wireView() {
       document.querySelectorAll('.s-prof').forEach((i) => { if (i.value !== '') professions[i.dataset.p] = +i.value; });
       const body = {auto_detect: $('#s-auto').checked, character: $('#s-char').value || null, gold_scope: $('#s-gscope').value, gold: +$('#s-gold').value, level: +$('#s-level').value, realm: $('#s-realm').value, faction: $('#s-faction').value, professions,
         ah_cut: +$('#s-cut').value, market_share: +$('#s-share').value, min_sold_per_day: +$('#s-minspd').value, levelling_ah_days: $('#s-levdays').value === '' ? 2 : Math.max(0, +$('#s-levdays').value), switch_bonus: +$('#s-switch').value,
-        casts_per_hour: +$('#s-casts').value, fishing_skill_bonus: $('#s-fbonus').value === '' ? null : +$('#s-fbonus').value, kills_per_hour: +$('#s-kph').value, farm_target_gold: +$('#s-target').value || 100, time_value_gold: $('#s-tv').value === '' ? null : +$('#s-tv').value, herb_nodes_per_hour: +$('#s-hph').value, ore_nodes_per_hour: +$('#s-oph').value, own_logs_for_rates: $('#s-ownrates').checked, sale_price_basis: $('#s-basis').value, fishing_pools: $('#s-pools').checked,
+        casts_per_hour: +$('#s-casts').value, fishing_skill_bonus: $('#s-fbonus').value === '' ? null : +$('#s-fbonus').value, kills_per_hour: +$('#s-kph').value, farm_target_gold: +$('#s-target').value || 100, time_value_gold: $('#s-tv').value === '' ? null : +$('#s-tv').value, herb_nodes_per_hour: +$('#s-hph').value, ore_nodes_per_hour: +$('#s-oph').value, objects_per_hour: +$('#s-objph').value || 30, own_logs_for_rates: $('#s-ownrates').checked, sale_price_basis: $('#s-basis').value, fishing_pools: $('#s-pools').checked,
         include_unverified_recipes: $('#s-unver').checked, data_key: $('#s-datakey').value.trim(), auto_update: $('#s-autoupd').checked,
         alerts: {enabled: $('#s-alerts').checked, min_daily_profit_gold: +$('#s-alertmin').value},
         stale_hours: {realm: +$('#s-stale-r').value, region: +$('#s-stale-g').value}};
@@ -1167,9 +1187,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#drawer
 function oppDetail(o) {
   const d = o.detail || {};
   const notes = (o.flags || []).filter((f) => FLAGS[f]);
-  const farmKind = ['fishing_zone', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'farm_zone', 'mob_spot'].includes(o.kind);
+  const farmKind = ['fishing_zone', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'farm_zone', 'mob_spot', 'object_spot'].includes(o.kind);
   let html = `<h3>${farmKind ? farmTitle(o) : linkName(o.title, o.item_id, o.name, o.quality)} <small>${esc(KIND[o.kind] || o.kind)}</small></h3>${notes.length ? `<ul class="notes">${notes.map((f) => `<li><span class="flag ${FLAGS[f][0]}">${esc(FLAGS[f][1])}</span> ${esc(FLAGS[f][2])}</li>`).join('')}</ul>` : ''}
-    <div class="kv" style="margin-top:8px">${['fishing_spot', 'fishing_zone', 'farm_zone', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot'].includes(o.kind) ? '' : `<div>Profit each</div><div>${money(o.profit_unit)}</div><div>Cost each</div><div>${money(o.cost_unit)}</div>
+    <div class="kv" style="margin-top:8px">${['fishing_spot', 'fishing_zone', 'farm_zone', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot', 'object_spot'].includes(o.kind) ? '' : `<div>Profit each</div><div>${money(o.profit_unit)}</div><div>Cost each</div><div>${money(o.cost_unit)}</div>
     ${o.roi !== null && o.roi !== undefined ? `<div title="${esc(ROI_TIP)}">ROI <span class="qmark">?</span></div><div>${roiHtml(o.roi)} <span class="pill">${esc(moneyText(o.profit_unit))} profit ÷ ${esc(moneyText(o.cost_unit))} up front: ${esc(roiMeans(o.roi))}</span>${roiOthers(o)}</div>` : ''}
     ${cdHours(o) ? `<div>How often</div><div>One craft every ${esc(cdEvery(cdHours(o)))} (its cooldown) → ${money(o.profit_unit)} on the day you craft it<div class="pill" title="${esc(cdTip(o))}">about ${esc(moneyText(o.daily))} a day on average</div></div>` : `<div>Per day (estimate)</div><div>${num(o.units_day)} → ${money(o.daily)}/day</div>`}`}${o.gph ? `<div>Gold per hour</div><div>${money(o.gph)}</div>` : ''}
     ${o.needs ? `<div>Needs</div><div class="needs">${esc(o.needs)}</div>` : ''}</div>${d.price_check ? `<div class="hint">⚠ Second opinion: ${esc(d.price_check.text)}</div>` : ''}`;
@@ -1241,6 +1261,17 @@ function oppDetail(o) {
       ${d.drops.map((x) => `<tr class="row" data-item="${x.item_id}"><td>${itemLink(x.item_id, x.name)}${x.source === 'Everloot' ? ' <span class="flag warn" title="Rate from Everloot (uploaded by players, CC BY-SA 4.0): Wowhead Forever has none for this mob yet">Everloot</span>' : ''}${x.rare ? ' <span class="flag warn" title="Less than once an hour on average: not in the steady gold">rare</span>' : ''}${x.item_page ? ' <span class="pill" title="This rate comes from the item\'s own Wowhead Forever page (Dropped by), which counts more kills of this mob than the mob\'s page does: the bigger sample is used">item page</span>' : ''}</td><td class="num">${num(x.per_kill, 3)}</td><td class="num">${x.per_hour === undefined ? '–' : num(x.per_hour, x.per_hour < 10 ? 1 : 0)}</td><td class="num">${money(x.value)}</td><td class="num">${num(x.count, 0)} of ${num(x.looted, 0)}</td></tr>`).join('')}</tbody></table>
       <p class="note">${d.own_page ? "From the mob's own Wowhead Forever page, read by hand: every item it dropped in Forever (gray items and gear too) and its coins." + (d.drops.some((x) => x.item_page) ? " A drop marked \"item page\" takes its rate from that item's own page instead, because it counts more kills of this mob (the pages are read on different days); \"Seen\" says how many." : '') :'Only items whose Wowhead Forever pages are read are counted (materials first); coins, gray items and gear are not, so a kill is worth more than this.'}</p>`;
   }
+  if (o.kind === 'object_spot') {
+    const zonesText = (d.zones || []).map((z) => `${esc(z.zone)}${z.spawns ? ` (${num(z.spawns, 0)})` : ''}${z.dungeon ? ' <span class="pill">dungeon</span>' : ''}`).join(', ');
+    html += `<div class="kv" style="margin-top:8px"><div>Where</div><div>${zonesText || 'unknown'} <span class="pill" title="QuestieDB's Forever spawn points per zone (in brackets); a zone without a number is one Wowhead names for it where QuestieDB has none">spawn points</span></div>
+      <div>Openings per hour</div><div>${d.opens_per_hour ? `${num(d.opens_per_hour, 0)} <span class="pill">${esc(d.pace_source)}</span>` : (d.what === 'dungeon' ? 'not worked out: a dungeon object comes once a run, so only the value per opening is shown' : 'not worked out: a chest appears at a few of its many spawn points at a time, so only the value per chest is shown')}</div>
+      <div>Times opened in Forever</div><div>${num(d.opened, 0)} <span class="pill">${esc(d.source)}</span></div>
+      <div>Worth</div><div>${money(o.profit_unit)} an opening</div>
+      <div>Wowhead</div><div>${objectLink(d.object, d.name)} <span class="pill">object ${+d.object}; its counts read ${esc(d.read || '?')}</span></div></div>
+      <h3>What one opening gives <small>chance per opening × average stack, at current prices</small></h3><table><thead><tr><th>Item</th><th class="num">Per opening</th>${d.opens_per_hour ? '<th class="num" title="Per opening x openings an hour: how many you get in an hour on average">An hour</th>' : ''}<th class="num">Worth each</th><th class="num" title="Openings that gave it, of all the openings Wowhead counted on that page">Seen</th></tr></thead><tbody>
+      ${(d.contents || []).map((x) => `<tr class="row" data-item="${x.item_id}"><td>${itemLink(x.item_id, x.name)}${x.item_page ? ' <span class="pill" title="This rate comes from the item\'s own Wowhead Forever page (Contained in), which counts more openings of this object than the object\'s page does: the bigger sample is used">item page</span>' : ''}</td><td class="num">${num(x.per_open, 3)}</td>${d.opens_per_hour ? `<td class="num">${num(x.per_hour, x.per_hour < 10 ? 1 : 0)}</td>` : ''}<td class="num">${money(x.value)}</td><td class="num">${num(x.count, 0)} of ${num(x.opened, 0)}</td></tr>`).join('')}</tbody></table>
+      <p class="note">${d.own_page ? "From the object's own Wowhead Forever page, read by hand: every item it gave in Forever." : "Only items whose Wowhead Forever pages are read are counted (materials first): the object's own page is not read yet, so coins and other items it gives are not, and an opening is worth at least this."} Each item counts at what it is worth to you (the AH after the cut, a vendor, or a recipe), and only for as many as the market takes a day; the rest at the next best price.</p>`;
+  }
   if (o.kind === 'realm_dip') {
     html += `<div class="kv" style="margin-top:8px"><div>Lowest listing</div><div>${money(d.min_buyout)}</div><div>Realm market</div><div>${money(d.realm_market)}</div><div>Region market</div><div>${money(d.region_market)}</div><div>Region avg sale</div><div>${money(d.region_sale)}</div><div>Relist at</div><div>${money(d.relist_at)}</div></div>`;
   }
@@ -1285,7 +1316,7 @@ function mobTarget(rows) {
   return `<p class="note">Your target: ${esc(moneyText(target))} an hour from steady drops (Settings). ${reach.length ? `${reach.length} farm${reach.length > 1 ? 's' : ''} you can do now reach${reach.length > 1 ? '' : 'es'} it (marked "reaches your target").` : `None you can do now reaches it yet: the best steady farm is ${esc(farmName(best))} at ${esc(moneyText(best.detail.steady_gph))} an hour (${Math.round(100 * best.detail.steady_gph / target)}% of it).`} The figures use ${num(STATE.settings.kills_per_hour || 60, 0)} kills an hour (Settings): if you kill faster, a farm earns more, but only up to what the market takes a day (your share of the region's sales); loot beyond that counts at a vendor's price.</p>`;
 }
 const farmName = (o) => String(o.title || '').replace(/^Kill /, '');
-function openOpp(o) { if (!o) return; if (['fishing_zone', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot'].includes(o.kind)) { openDrawer(oppDetail(o)); wireDrawer(); return; } openItem(o.item_id, o); }
+function openOpp(o) { if (!o) return; if (['fishing_zone', 'fishing_spot', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot', 'object_spot'].includes(o.kind)) { openDrawer(oppDetail(o)); wireDrawer(); return; } openItem(o.item_id, o); }
 
 function spark(hist) {
   const pts = hist.filter((h) => h.min_buyout || h.market);

@@ -63,6 +63,8 @@ class QuestieDB:
     npcs: dict[int, dict] = field(default_factory=dict)
     objects: dict[int, dict] = field(default_factory=dict)
     quests: dict[int, dict] = field(default_factory=dict)       # name, startedBy, requiredLevel, requiredSkill
+    # sub-zone or QuestieDB's own id for a dungeon wing -> its zone (load_parent_zones): Dire Maul North 10022 -> 2557
+    parent_zones: dict[int, int] = field(default_factory=dict)
 
 
 def _read_store(toc: Path) -> dict[str, str]:
@@ -127,7 +129,22 @@ def load_questie(toc: Path) -> QuestieDB:
         npcs=_load_entities(store, 'Npc-', NPC_FIELDS),
         objects=_load_entities(store, 'Object-', OBJECT_FIELDS),
         quests=_load_entities(store, 'Quest-', QUEST_FIELDS),
+        parent_zones=load_parent_zones(toc.parent / 'support' / 'Forever' / 'Zones' / 'subZoneToParentZone.lua'),
     )
+
+
+_PARENT = re.compile(r'^\s*\[(\d+)\]\s*=\s*(\d+)\s*,', re.M)
+
+
+def load_parent_zones(lua_file: Path) -> dict[int, int]:
+    """QuestieDB's Forever sub-zone table (support/Forever/Zones/subZoneToParentZone.lua): {sub-zone: its zone}. Spawns
+    use some ids the game's AreaTable doesn't have, QuestieDB's own ids for dungeon wings (Dire Maul North 10022 ->
+    Dire Maul 2557; Blackrock Depths - Shadowforge City 1585 -> Blackrock Depths 1584). Empty without the file."""
+    try:
+        text = lua_file.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return {}
+    return {int(a): int(b) for a, b in _PARENT.findall(text) if a != b}
 
 
 def load_drop_rates(lua_file: Path) -> dict[int, dict[int, float]]:
