@@ -156,6 +156,16 @@ your share, so an hour of them would flood it (point 4).
   and Sleek Bat Pelt about 14 an hour each), Monstrous Plaguebat 20g 42s (2,737), Noxious Plaguebat 18g 53s (3,468).
   Hyjal Stag is new at 12g 76s. Same prices before and after (TSM updated in between). Steady farms, but about a third
   of the top essence farms.
+- **2026-12-09 Reading session 13 (the queue's top 19).** Same prices before and after: mob rows 1,375 -> 1,402.
+  Sky Shadow (Deadwind Pass, level 55-56) is now a steady farm from its own page: 18g 85s an hour (was 2g 60s from two
+  item pages), 2,149 kills, Mysterious Unhatched Eggs, Elegant Writing Tools, Feathery Wings, Vibrant Plumes and more,
+  each 15-65 an hour. Two rows rest on one pattern each: Blackrock Soldier (Burning Steppes) 30g 90s an hour, almost
+  all from Pattern: Blue Suede Bracers (35 of 2,211 kills, 28g 70s, about 1.03 an hour), and Putrid Gargoyle (Eastern
+  Plaguelands) 17g 91s from Pattern: Tooled Leather Bracers (35 of 1,505, 11g 79s, 1.5 an hour). Both pass the "at
+  least once an hour" bar for a steady drop and fit the market (your share sells more than an hour's loot), so the
+  rules count them; but an hour gives one or two of a single item, so a real hour swings between nothing and double.
+  Worth a thought (the user decides): count a drop as steady only from 2 or 3 an hour, or show a range for rows
+  that rest on one item.
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath

@@ -44,6 +44,22 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   the market limit and its kill speed, minus what Forever data shows; rare and named mobs (under 5 spawn points in
   QuestieDB) left out. An item without Forever source data: your share of the region's trade in it a day; items only
   dungeon mobs drop are left for the Dungeons view (C4). Read it from the top, skip pages read in the last month.
+- Session 13 (2026-12-09, the user: "Reading session 13"): 20 pages, 2 minutes apart, no block. The reading queue's
+  top 19: items 287014 Krol'dok Warplate Pauldrons, 252891 Pattern: Living Crown, 3819 Wintersbite, 252888 Pattern:
+  Blue Suede Bracers, 18296 Marksman Bands, 15256 Massacre Sword, 18363 Frost Shock and You, 248823 Marefoil, 15278
+  Solstice Staff, 12364 Huge Emerald, 9224 Potion of Demon Slaying, 252885 Pattern: Tooled Leather Bracers, 13040
+  Heartseeking Crossbow, 13888 Darkclaw Lobster, 13495 Recipe: Greater Frost Protection Potion, 13067 Hydralick Armor,
+  4402 Small Flame Sac, 1973 Orb of Deception; npc 7376 Sky Shadow. One pool, object 180657 Firefin Snapper School
+  (not checked before): no Contains tab (A3 stays paused). The tab's storage was empty: reader set up from the file
+  (SHA-256 3a63f75e... matched), `wfm_go3` written again. Batch saved with `tools/receive_batch.py` (28,159
+  characters, SHA-256 b6a82b30... matched the tab's), kept as `wfm_pages_saved_013`; `wfm_pages` NOT cleared. Pages:
+  217 items, 7 objects, 45 npcs. Still Classic only on Wowhead (re-read later): Heartseeking Crossbow's, Hydralick
+  Armor's and Orb of Deception's containers and disenchanting, Marksman Bands' disenchanting. One row of Potion of
+  Demon Slaying's "Dropped by" has no loots behind it (count -1 of 0, npc 15184 in Silithus): set aside as no data.
+  Coverage: traded materials with Forever data for every way 114 -> 118 of 345, looted items 170 -> 184, dropped by
+  mobs 109 -> 117. Results in `docs/plans/mob-farming-review.md`. Next: object 566788 (the Marefoil node: how often
+  it gives Death Lotus), the queue from the top (Ankh of Life, Blueprint: Arcane Forge, Twilight Flamereaver, Arcane
+  Elixir, ...), one pool page.
 - Session 12 (2026-12-07, the user: "Yes, start it"): 20 pages, 2 minutes apart, no block. The reading queue's top 19:
   items 248821 Demonsage, 15281 Glowstar Rod, 15238 Warlord's Axe, 870 Fiery War Axe, 15324 Burnside Rifle, 15219
   Dimensional Blade, 252893 Pattern: Timbermaw Tunic, 15255 Gallant Flamberge, 15265 Painbringer, 15325 Sharpshooter

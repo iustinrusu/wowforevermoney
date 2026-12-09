@@ -100,8 +100,10 @@ C1. [ ] (in progress: the top 100 and the 4 skinning items done 2026-11-20; 2 mi
        (still no pool loot), the queue's top 5.
        2026-12-07, session 12: the queue's top 19 (world-drop weapons, Demonsage, Torbernite, the three Plaguebats),
        Stonescale Eel Swarm (still no pool loot); found Forever disenchant counts on item pages (checklist B15).
-       Next: the reading queue from the top, and one pool page to see whether Wowhead records pools yet; see the
-       plan's Progress section)
+       2026-12-09, session 13: the queue's top 19 (patterns, world-drop weapons, Marefoil, Sky Shadow), Firefin
+       Snapper School (still no pool loot); the app had frozen on the new client build's hotfix cache, fixed.
+       Next: object 566788 (the Marefoil node), the reading queue from the top, and one pool page; see the plan's
+       Progress section)
        **Forever source data for every material** (fixes "some skins not counted", pool loot, mob drops, node
        yields; the user's top priority for data accuracy, 2026-11-14): `docs/plans/material-coverage.md`. Work in the
        order at the top of that file: other Forever data sources, the item-page data format, 5 top pages a session

@@ -24,6 +24,21 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-09 The hotfix cache's record layout is judged by structure and by field, carried over between builds, and
+  never searched for without a limit (Claude's call, fixing a freeze found in reading session 13).** On client build
+  1.60.1.71346 the server raised RequiredLevel on 105 of the 1,906 items that are in both the cache and the client
+  table (Craftsman's Writs, 10 -> 20 or 35). The old check counted whole items that decode exactly to the client
+  table: 92.5%, under its 95% bar, so the app inferred the layout again; no width fits RequiredLevel on 97% of items,
+  and the depth-first search then tried every combination of the ~60 columns before it that fit several widths. It
+  ran for hours inside the watcher, so the app stopped reloading anything (prices, pages) from 10:36 without saying so.
+  Now (`hotfix.fit`, `Fit.ok`): a layout fits when 97% of the shared items decode to exactly their length and 98% of
+  their fields read the client table's values (71346: 100% and 99.9%); whole-item agreement is still shown, as
+  information. Order: this build's saved layout, then earlier builds' (newest first), then the seed in the repository
+  (`wfm/hotfix_layout.json`, the 71309 layout, checked on 71346), and only then inference, which gives up after 10
+  steps a column (`infer_layout(max_steps)`) and raises, so Data health shows an error instead of the app freezing.
+  Why not loosen inference: a carried-over layout is checked against every shared item, which is stronger than any
+  per-column threshold, and a format change (new columns, other widths) fails the check and still infers.
+
 - **2026-12-07 TSM's disenchant table comes first everywhere (the user: "I think tsm should be primary source", then,
   shown that Wowhead's counted Forever results differ from it, "I think tsm should come first everywhere").** Order in
   `Engine.disenchant`: TSM's table (its Forever section) for every item it has; Wowhead Forever's Disenchanting counts
@@ -872,6 +887,24 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-09 Client build 1.60.1.71346 (between 6 and 9 Dec), against 71309: the client item table (ItemSparse) changes
+  only 12 items, none added. Six Forever-only items sell to a vendor for 50s instead of 2g 50s (buy 2g, was 10g):
+  Lich's Index Finger 273125, Golem Heart 273127, Maker's Spark 273128, Essence of Anarchy 273129, Undeath Engine
+  273130, Bottled Screams 273131. Five now bind when picked up (272000 Golden Statue, 272001 Gold Ring, 272014 Silver
+  Necklace, 272015 Huge Quartz Gem, 272016 Gold Nugget); Black Dragonflight Molt 10575 gets flag 2048. SpellEffect: 360
+  lines differ; SpellReagents none (no recipe changes); SkillLineAbility 2 lines. The server's data (hotfix cache)
+  raises RequiredLevel on 105 Craftsman's Writs (264056-...) from 10 to 20 (60) or 35 (45). The app's Undeath Engine
+  still says 2g 50s: an in-game check from 7 Dec (before the patch) outranks the server's newer 50s until the addon
+  checks it again (it skips items checked in the last 7 days).
+- 2026-12-09 (reading session 13) Pattern drops in Forever, from their item pages: Pattern: Blue Suede Bracers 252888
+  only from Blackrock Soldier (35 of 2,211 kills), Pattern: Tooled Leather Bracers 252885 only from Putrid Gargoyle
+  (35 of 1,505), Pattern: Living Crown 252891 only from Warpwood Treant in Dire Maul (190 of 3,505), Recipe: Greater
+  Frost Protection Potion 13495 only from Frostmaul Giant, an elite in Winterspring (48 of 1,184). Krol'dok Warplate
+  Pauldrons 287014 drop from the Krol'dok Stronghold elites (Twilight Grunt 337 of 39,713). The Marefoil herb node (object 566788) gives Marefoil on 304 of 348
+  gathers (1-3 each); QuestieDB also lists it as a source of Death Lotus, whose page has no Forever data yet. Sky
+  Shadow's own page: 2,149 kills, no coins shown. Firefin Snapper School (object 180657): no Contains tab, like every
+  pool page so far.
+
 - 2026-12-07 (amber nodes) GatherLite's `scripts/nodes.lua` gives each ore and herb node its skill levels as the 5th
   InsertObject field ({ 1, 25, 50, 100 }; the Forever additions only the minimum, { 1 } for both amber chunks, 125
   Cold Iron Deposit, 300 Heavy Thorium Vein and Demonsage, 305 the Obsidian Chunks); 108 objects have one, and on every
@@ -1196,6 +1229,38 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-09** (second part) The app froze on the new client build's hotfix cache; fixed (Decisions). Found during
+  reading session 13: 8 minutes after the import the app had not reloaded, its watcher sent no ticks, and it used a
+  full CPU core; a stack dump showed `hotfix.infer_layout`'s search. Since 10:36 (when the game rewrote DBCache.bin for
+  build 71346) the app had reloaded nothing. `wfm/hotfix.py`: `fit()` / `Fit` (structure and fields), earlier layouts
+  and the seed `wfm/hotfix_layout.json` tried before inferring (`earlier_layouts`), the layout's source saved and
+  shown, `infer_layout(max_steps)`; `World._load_hotfix` passes earlier builds' layout files (newest first) and the
+  seed, status ok when the layout fits, and the note says in full what was checked ("99.9% of their fields read the
+  same as the client tables, and 92.5% of the items match in every field (the rest differ where the server changed
+  them: RequiredLevel on 105, ...). Record layout: carried over from client build 71309"). On the real cache: 0.8 s.
+  Tests (5 new, 563 pass): a field the server changed on many items keeps the layout; an earlier build's layout is
+  carried over and saved; a layout that doesn't fit is not used; inference gives up within seconds where it used to
+  search for hours; the seed is shipped. The app restarted (stopped by PID; `preview_stop` doesn't end it here): the
+  watcher ticks again, Data health shows the note, no console errors after the restart. Downloads, by the app on its
+  start at 10:07 (its usual step for a new client build): build 1.60.1.71346's game tables from wago.tools, 17 CSVs,
+  13.0 MB (ItemSparse 5.1 MB, SpellEffect 3.8 MB). What the build changed: Verified facts (2026-12-09). Found, not
+  fixed: an in-game check made before a patch still outranks newer server data and counts as fresh for 7 days
+  (Undeath Engine's vendor price, 2g 50s instead of 50s).
+
+- **2026-12-09** Wowhead reading session 13 (to-do C1; the user: "Reading session 13"). 20 pages, 2 minutes apart, no
+  block: the reading queue's top 19 and one pool, Firefin Snapper School 180657 (no Contains tab: pools stay paused).
+  The tab's storage had lost the reader again: set up from `tools/wowhead_reader.js` (SHA-256 matched). Batch saved
+  with `tools/receive_batch.py` (28,159 characters, SHA-256 b6a82b30... matched the tab's). Ids and details:
+  `docs/plans/material-coverage.md` (session 13). Coverage: traded materials with Forever data for every way 114 -> 118
+  of 345, looted items 170 -> 184, dropped by mobs 109 -> 117, herbs 21 -> 23, objects 39 -> 43. On today's prices,
+  both page sets: mob rows 1,375 -> 1,402 (with a gold an hour 762 -> 777), 88 rows changed. Biggest: Blackrock
+  Soldier 1g 32s -> 30g 90s an hour (Pattern: Blue Suede Bracers, 1.6% of kills, about one an hour at 28g 70s: it
+  passes the once-an-hour bar for a steady drop, but one item an hour swings a lot), Sky Shadow 2g 60s -> 18g 85s (its
+  own page, 2,149 kills: a steady farm), Putrid Gargoyle new at 17g 91s (Pattern: Tooled Leather Bracers, 1.5 an hour),
+  Mount Hyjal herbs 33g 84s -> 23g 24s (the Marefoil node was assumed to give one Death Lotus each, from QuestieDB; its
+  Forever counts say Marefoil; the node's own page, object 566788, would say how often Death Lotus comes). Results:
+  `docs/plans/mob-farming-review.md`. No code changed for the reading; 558 tests passed before the hotfix fix.
 
 - **2026-12-07** (fifth part) Disenchanting: TSM's table first everywhere (Decisions). `Engine.disenchant`: TSM, else
   Wowhead counts, else (no TSM) ForeverRecipes; Data health "Disenchanting: estimate tables vs Forever counts" says

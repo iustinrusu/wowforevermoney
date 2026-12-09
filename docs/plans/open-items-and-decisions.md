@@ -30,7 +30,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       Pearl 5500; 20 read on 2026-11-15).
 - [x] A2. (done 2026-11-20: "some skins not counted" is gone from all 40 skinning spots) The 4 skinning items left:
       Black Whelp Scale (7286), Worn Dragonscale (8165), Green Dragonscale (15412), Chimera Leather (15423).
-- [ ] A3. (2026-12-07, session 12: Stonescale Eel Swarm 180712, not checked before, no Contains tab either.)
+- [ ] A3. (2026-12-09, session 13: Firefin Snapper School 180657, not checked before, no Contains tab either.)
+      (2026-12-07, session 12: Stonescale Eel Swarm 180712, not checked before, no Contains tab either.)
       (2026-12-06, session 11: Floating Debris 180655 again, still no Contains tab: still paused.)
       (2026-11-28, session 9: Floating Wreckage 180662 checked, no Contains tab either: still paused; check one
       more pool page next session.)
