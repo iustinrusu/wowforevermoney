@@ -519,8 +519,10 @@ local function storeItemInfo(id)
   if not name then return false end
   local d = db()
   d.itemInfo = d.itemInfo or {}
+  -- v: the game build the check was made on (1.6.11): after a patch the app checks older ones again
+  local build = GetBuildInfo and select(2, GetBuildInfo())
   d.itemInfo[id] = { n = name, q = quality, l = ilvl, r = minLevel, k = stack, s = sell, c = classID,
-                     sc = subclassID, b = bind, t = time() }
+                     sc = subclassID, b = bind, t = time(), v = build }
   return true
 end
 

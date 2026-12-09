@@ -164,7 +164,8 @@ class InGameTests(unittest.TestCase):
                 99: {'q': 1}}                                   # no name: the client hadn't loaded it, ignored
         self.assertEqual(gamedata.apply_ingame(gd, info), 2)
         self.assertEqual(gd.items[833].sell_price, 21415)
-        self.assertEqual(gd.items[833].checked, {'against': 'server', 'differs': ['sell_price'], 'at': 1})
+        self.assertEqual(gd.items[833].checked, {'against': 'server', 'differs': ['sell_price'], 'at': 1,
+                                                 'earlier_build': False})
         self.assertEqual(gd.items[4339].checked['differs'], [])
         self.assertEqual(gd.items[4339].source, 'in-game')
         gamedata.apply_ingame(gd, info)                          # applying again keeps the first comparison

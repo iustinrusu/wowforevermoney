@@ -24,6 +24,19 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-09 A check your client made before a patch loses only what the patch changed, and is checked again (the
+  user: "Yes, fix it here").** Before: an in-game check beat every other source and counted as fresh for 7 days, so
+  after build 71346 cut Undeath Engine's vendor price to 50s, the app kept the 2g 50s your client saw on 7 Dec. Now
+  (`gamedata.patch_changes`, `earlier_build`, `apply_ingame`): the app compares this build's item table with the
+  newest earlier build it has (`World._load_patch_changes`, kept as `patch_changes.json` in the build's folder); a
+  check made on an earlier build (its build number, saved by ForeverMoneyBridge 1.6.11; for older checks, made before
+  the app first saw this build) still wins, except for the fields the patch changed in the client tables, where the
+  new build's value counts until the next check, and those fields don't count against the source's grade. Every
+  check from an earlier build stops counting as fresh, so your client checks it again; the patched ones first, then
+  the other disagreements, then the rest (priced items first). Why not drop the old checks: they correct the hotfix
+  cache's prices, wrong for a third of new items, and most survive a patch unchanged; only what the patch touched is
+  known to be out of date. Server-only changes (the hotfix cache, not the client tables) are left to the recheck.
+
 - **2026-12-09 The hotfix cache's record layout is judged by structure and by field, carried over between builds, and
   never searched for without a limit (Claude's call, fixing a freeze found in reading session 13).** On client build
   1.60.1.71346 the server raised RequiredLevel on 105 of the 1,906 items that are in both the cache and the client
@@ -894,8 +907,10 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
   Necklace, 272015 Huge Quartz Gem, 272016 Gold Nugget); Black Dragonflight Molt 10575 gets flag 2048. SpellEffect: 360
   lines differ; SpellReagents none (no recipe changes); SkillLineAbility 2 lines. The server's data (hotfix cache)
   raises RequiredLevel on 105 Craftsman's Writs (264056-...) from 10 to 20 (60) or 35 (45). The app's Undeath Engine
-  still says 2g 50s: an in-game check from 7 Dec (before the patch) outranks the server's newer 50s until the addon
-  checks it again (it skips items checked in the last 7 days).
+  still said 2g 50s: an in-game check from 7 Dec (before the patch) outranked the server's newer 50s until the addon
+  checked it again (it skipped items checked in the last 7 days). Fixed the same day (Decisions): 50s now. The
+  comparison finds 11 items with a checked field changed (Black Dragonflight Molt's flag is not one of them); 7,887
+  items had been checked in game, all before this build.
 - 2026-12-09 (reading session 13) Pattern drops in Forever, from their item pages: Pattern: Blue Suede Bracers 252888
   only from Blackrock Soldier (35 of 2,211 kills), Pattern: Tooled Leather Bracers 252885 only from Putrid Gargoyle
   (35 of 1,505), Pattern: Living Crown 252891 only from Warpwood Treant in Dire Maul (190 of 3,505), Recipe: Greater
@@ -1229,6 +1244,20 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-09** (third part) In-game checks from before a patch (Decisions; the user: "Yes, fix it here").
+  `wfm/gamedata.py`: `patch_changes` (two builds' ItemSparse.csv, the six checked fields), `earlier_build`,
+  `apply_ingame(build, since, patched)` (`item.checked['earlier_build']`, `['patched']`, kept up to date when a newer
+  check arrives). `wfm/world.py`: `_load_patch_changes` (newest earlier build with tables; saved as
+  `data/gamedata/<build>/patch_changes.json`), `check_build`, the patched items first in `source_disagreements`, checks
+  from an earlier build not fresh in `item_checks_wanted` and asked for after the recommendations. `wfm/audit.py`: "Item
+  data checked in your game" says how many checks are from an earlier build and which items the patch changed (and a
+  full stop the sentence was missing). ForeverMoneyBridge 1.6.11 saves the game build with each item check (`v`);
+  copied into WoW with `python -m wfm.profile`. On the real data: patch from 1.60.1.71309, 11 items; Undeath Engine
+  5,000c (was 25,000c), "sell_price changed by the patch, checked again first"; 7,887 checks from an earlier build;
+  the first 800 asked for: Undeath Engine, then 17 other disagreements. Tests: 7 new (`tests/test_patch_checks.py`),
+  one updated (the check record now says whether it came from an earlier build); 570 pass. The app restarted: Data
+  health shows the note, the page has no console errors. In game: nothing to do; the next login checks the first 800.
 
 - **2026-12-09** (second part) The app froze on the new client build's hotfix cache; fixed (Decisions). Found during
   reading session 13: 8 minutes after the import the app had not reloaded, its watcher sent no ticks, and it used a

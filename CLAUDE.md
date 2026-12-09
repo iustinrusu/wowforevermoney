@@ -91,7 +91,7 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/paths.py` | finds the WoW install, addon folders, SavedVariables, client build |
 | `wfm/tsm.py` | parses TSM `AppData.lua` (base-32 numbers; sale % and sold/day are raw/1000) |
 | `wfm/tsmdestroy.py` | TSM's disenchant table (its Forever section) from the user's TSM install: the disenchant fallback where an item's Wowhead Forever page has no counts |
-| `wfm/gamedata.py` | wago.tools DB2 CSVs pinned to the client build: items, recipes, zones |
+| `wfm/gamedata.py` | wago.tools DB2 CSVs pinned to the client build: items, recipes, zones; in-game checks overlaid, except fields a patch changed since the check (`patch_changes`) |
 | `wfm/questie.py` | QuestieDB baked TOC (base64 CBOR): vendors, NPC drops, objects; drop rates |
 | `wfm/foreverrecipes.py` | ForeverRecipes, the main recipe source (`merged`): which recipes, skill and level, trainer fees, poisons, where each recipe is learned (trainers, vendors, drops, quests), disenchanting (Classic table) |
 | `wfm/skillup.py` | SkillUpForever, optional since 2026-11-19 (fills gaps: rank training, vendor stock limits); saves a copy of its tables to `data/skillup_saved.json` for when the user deletes it |

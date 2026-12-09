@@ -461,9 +461,49 @@ def apply_tsm_vendor(gd: GameData, tsm_vendor: dict) -> dict:
             'client_same': client_same, 'client_differ': client_differ, 'at': (tsm_vendor or {}).get('at')}
 
 
-def apply_ingame(gd: GameData, info: dict) -> int:
+# the client table's columns for the fields an in-game check reads (INGAME_FIELDS)
+PATCH_COLUMNS = {'SellPrice': 'sell_price', 'OverallQualityID': 'quality', 'ItemLevel': 'item_level',
+                 'RequiredLevel': 'req_level', 'Stackable': 'stack', 'Bonding': 'bonding'}
+
+
+def patch_changes(old_csv: Path, new_csv: Path) -> dict[int, set[str]]:
+    """The checked fields of each item that a client build changed against the build before it, from the two builds'
+    client tables (ItemSparse.csv). A check your client made before the patch is out of date for these (2026-12-09:
+    build 71346 cut six Forever items' vendor price to a fifth, and a check of 7 Dec kept Undeath Engine at the old
+    price). Empty when either table can't be read."""
+    def rows(p):
+        with open(p, encoding='utf-8', newline='') as fh:
+            return {int(r['ID']): tuple(_int(r.get(c)) for c in PATCH_COLUMNS) for r in csv.DictReader(fh)}
+    try:
+        old, new = rows(old_csv), rows(new_csv)
+    except (OSError, ValueError, KeyError):
+        return {}
+    attrs = list(PATCH_COLUMNS.values())
+    out = {}
+    for iid, vals in new.items():
+        was = old.get(iid)
+        if was is not None and was != vals:
+            out[iid] = {a for a, x, y in zip(attrs, was, vals) if x != y}
+    return out
+
+
+def earlier_build(r: dict, build: str = '', since: int = 0) -> bool:
+    """Was this in-game check made on an earlier client build? A check carries its build number (ForeverMoneyBridge
+    1.6.11+, 'v'); an older one counts as earlier when it was made before the app first saw this build (`since`)."""
+    v = str(r.get('v') or '')
+    if v and build:
+        return v != build
+    return bool(since) and _int(r.get('t')) < since
+
+
+def apply_ingame(gd: GameData, info: dict, build: str = '', since: int = 0,
+                 patched: dict[int, set[str]] | None = None) -> int:
     """Overlay what your own game client reported for items (ForeverMoneyBridge item checks): the ground truth.
-    The first time an item is verified, which fields its previous source got wrong is kept in item.checked."""
+    The first time an item is verified, which fields its previous source got wrong is kept in item.checked.
+
+    A check made on an earlier client build (earlier_build) still wins, except for the fields that build's patch
+    changed in the client tables (`patched`, patch_changes): there the new build's value stands until your client
+    checks the item again, and they aren't counted against the source (item.checked['patched'])."""
     n = 0
     for iid, r in (info or {}).items():
         try:
@@ -478,11 +518,21 @@ def apply_ingame(gd: GameData, info: dict) -> int:
             it = gd.items[iid] = Item(id=iid, name=str(r['n']), quality=0, item_level=0, req_level=0, sell_price=0,
                                       buy_price=0, stack=1, class_id=cls, subclass_id=sub, bonding=0, partial=True,
                                       source='none')
+        old = earlier_build(r, build, since)
+        changed = (patched or {}).get(iid) or () if old else ()
+        stale = {attr for key, attr in INGAME_FIELDS.items() if attr in changed and r.get(key) is not None}
         if it.source != 'in-game':
-            differs = [attr for key, attr in INGAME_FIELDS.items() if r.get(key) is not None and getattr(it, attr) != _int(r[key])]
+            differs = [attr for key, attr in INGAME_FIELDS.items()
+                       if attr not in stale and r.get(key) is not None and getattr(it, attr) != _int(r[key])]
             it.checked = {'against': it.source, 'differs': differs, 'at': _int(r.get('t'))}
+        if it.checked is not None:          # kept up to date: a newer check on this build clears both
+            it.checked['earlier_build'] = old
+            if stale:
+                it.checked['patched'] = sorted(stale)
+            else:
+                it.checked.pop('patched', None)
         for key, attr in INGAME_FIELDS.items():
-            if r.get(key) is not None:
+            if r.get(key) is not None and attr not in stale:
                 setattr(it, attr, _int(r[key]))
         it.name = str(r['n']) or it.name
         it.source = 'in-game'

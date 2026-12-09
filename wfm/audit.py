@@ -269,11 +269,24 @@ def run(world, engine) -> list[dict]:
     examples = [f"{it.name} ({it.id}): {', '.join(it.checked['differs'])} differed from {it.checked['against']} data"
                 for it in checked if it.checked['differs']][:10]
     disagree = world.source_disagreements() if hasattr(world, 'source_disagreements') else []
+    earlier = [it for it in checked if it.checked.get('earlier_build')]
+    patched = [it for it in earlier if it.checked.get('patched')]
+    patch_note = ''
+    if earlier:
+        patch_note = (f' {len(earlier)} of these checks were made on an earlier game build, so your client checks them '
+                      f'again (a few hundred each login).')
+        if patched:
+            patch_note += (f" The game's patch changed {len(patched)} of those items "
+                           f"(compared with build {getattr(world, 'patch_from', None) or 'before'}): for what it "
+                           f"changed, the new build's value counts until the new check, and these go first.")
+            examples = [f"{it.name} ({it.id}): {', '.join(it.checked['patched'])} changed by the patch, checked again "
+                        f"first" for it in patched][:5] + examples
     out.append(_check('Item data checked in your game', 'warn' if worst > 0.05 or not checked else 'pass',
-                      (f'{len(checked)} items verified by your game client; ' + '; '.join(rows) if checked else
+                      (f'{len(checked)} items verified by your game client; ' + '; '.join(rows) + '.' if checked else
                        'No items verified in game yet: log in (or /reload) with ForeverMoneyBridge 1.4+, then /reload '
-                       'again a minute later.') + f' {len(disagree)} items where the server data and Wowhead disagree '
-                      f'are queued for checking.' + untrusted_note(world), examples))
+                       'again a minute later.') + patch_note + f' {len(disagree)} items where sources disagree (a '
+                      f'patch changed them, TSM reads them differently, or the server data and Wowhead differ) are '
+                      f'first in line for checking.' + untrusted_note(world), examples[:10]))
 
     # 12. Undervaluation watch: what you loot, carry or catch, valued through every channel.
     engine.valuer(engine.best_uses())

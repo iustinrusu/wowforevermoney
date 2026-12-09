@@ -95,6 +95,8 @@ class World:
         self.gatherlite: dict = {}           # GatherLite node positions per object and zone (gatherlite.py)
         self.inventory: dict = {}
         self.hotfix_info: dict = {}
+        self.patch_changes: dict[int, set[str]] = {}   # item fields this build's patch changed (gamedata.patch_changes)
+        self.patch_from: str | None = None             # the build they are compared with
         self.profile: dict = {'characters': {}, 'active': None, 'activity': {}}
         self.status: dict[str, SourceStatus] = {}
         self._mtimes: dict[str, int] = {}
@@ -139,6 +141,7 @@ class World:
             return
         if not self.gamedata or self.gamedata.build != build:
             self.gamedata = gamedata.load(build)
+            self._load_patch_changes()
             self.version += 1
         st.version, st.data_time, st.loaded_at = build, self.gamedata.downloaded, int(now)
         st.files = [str(gamedata.build_dir(build))]
@@ -309,6 +312,45 @@ class World:
         zones = self.angler.get('zones') or {}
         st.note = f'{len(zones)} zones, {sum(int(z.get("c") or 0) for z in zones.values())} casts. Updates on logout or /reload.'
         self.version += 1
+
+    def _load_patch_changes(self):
+        """What this build changed in the item tables against the newest earlier build the app has tables for
+        (gamedata.patch_changes), kept in the build's folder: checks your client made before the patch are out of
+        date for those fields."""
+        gd = self.gamedata
+        self.patch_changes, self.patch_from = {}, None
+        if not gd:
+            return
+        key = lambda v: [int(x) for x in v.split('.') if x.isdigit()]
+        earlier = [b for b in gamedata.cached_builds()
+                   if key(b) < key(gd.build) and (gamedata.build_dir(b) / 'ItemSparse.csv').exists()]
+        new_csv = gamedata.build_dir(gd.build) / 'ItemSparse.csv'
+        if not earlier or not new_csv.exists():
+            return
+        prev, saved_file = earlier[-1], gamedata.build_dir(gd.build) / 'patch_changes.json'
+        try:
+            saved = json.loads(saved_file.read_text(encoding='utf-8'))
+            if saved.get('from') == prev:
+                self.patch_changes = {int(k): set(v) for k, v in saved['items'].items()}
+                self.patch_from = prev
+                return
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            pass
+        self.patch_changes = gamedata.patch_changes(gamedata.build_dir(prev) / 'ItemSparse.csv', new_csv)
+        self.patch_from = prev
+        try:
+            saved_file.write_text(json.dumps({'from': prev, 'items': {str(k): sorted(v) for k, v in
+                                                                      self.patch_changes.items()}}), encoding='utf-8')
+        except OSError:
+            pass
+
+    def check_build(self) -> tuple[str, int]:
+        """This client build's number (what ForeverMoneyBridge saves with a check) and when the app first saw it (its
+        tables' download time): a check without a build number made before then was made on an earlier build."""
+        gd, client = getattr(self, 'gamedata', None), getattr(self, 'client_build', None)
+        if not gd or not client or gd.build != client:
+            return '', 0
+        return client.rsplit('.', 1)[-1], int(gd.downloaded or 0)
 
     def _load_hotfix(self):
         """Overlay the server's item data from your client's hotfix cache (exact Forever data, see hotfix.py)."""
@@ -562,8 +604,10 @@ class World:
         st.loaded_at = int(time.time())
         if need_fetch and self.fetch_tooltips:
             self.tooltips.want(sorted(need_fetch))
-        # what your own game client reported (ForeverMoneyBridge item checks) overrides every other source
-        gamedata.apply_ingame(self.gamedata, (self.profile or {}).get('item_info'))
+        # what your own game client reported (ForeverMoneyBridge item checks) overrides every other source, except
+        # where a check predates a patch that changed that field (gamedata.apply_ingame)
+        build, since = self.check_build()
+        gamedata.apply_ingame(self.gamedata, (self.profile or {}).get('item_info'), build, since, self.patch_changes)
         # TSM's vendor sell prices, read in game: they beat the game files for unchecked items (2026-11-19)
         self.tsm_vendor_report = gamedata.apply_tsm_vendor(self.gamedata, (self.profile or {}).get('tsm_vendor'))
         # stop trusting a source's field for unchecked items once the game shows it is often wrong
@@ -581,6 +625,7 @@ class World:
     def source_disagreements(self) -> list[int]:
         """Items worth checking in game first, most useful first (2026-11-19, A4: TSM covers nearly every vendor price,
         so the checks go where sources disagree rather than to every item):
+        0. your client checked it before a patch that changed it (apply_ingame's item.checked['patched'], 2026-12-09)
         1. TSM now reads a price your client checked days ago differently (recheck_ids)
         2. TSM's vendor sell price and the game files differ (items not checked yet): the ones the AH prices first,
            the biggest difference first (1,390 on 2026-11-19: two logins at 800 a login)
@@ -588,7 +633,9 @@ class World:
         gd = self.gamedata
         rep = getattr(self, 'tsm_vendor_report', None) or {}
         disputes = sorted(rep.get('differ') or [], key=lambda r: (r[0] not in self.prices, -abs(r[2] - r[3]), r[0]))
-        out = self.recheck_ids() + [r[0] for r in disputes]
+        patched = sorted((i for i, it in gd.items.items() if (it.checked or {}).get('patched')),
+                         key=lambda i: (i not in self.prices, i)) if gd else []
+        out = patched + self.recheck_ids() + [r[0] for r in disputes]
         for iid, it in (gd.items.items() if gd else ()):
             if it.source in ('server', 'server-new'):
                 t = self.tooltips.get(iid)
@@ -600,17 +647,19 @@ class World:
         """Items for the addon to look up in game, most useful first: where sources disagree (TSM against the game
         files or against an older check; see source_disagreements), items behind the current recommendations, items
         known only from Wowhead/Questie, then a sample that rotates daily. Items verified in the last week are skipped,
-        unless TSM now disagrees with a check RECHECK_DAYS old."""
+        unless TSM now disagrees with a check RECHECK_DAYS old or the check was made on an earlier client build."""
         gd = self.gamedata
         if not gd:
             return []
         import random
         now = time.time()
         info = (self.profile or {}).get('item_info') or {}
+        build, since = self.check_build()
         fresh = set()
         for k, v in info.items():
             try:
-                if isinstance(v, dict) and now - float(v.get('t') or 0) < 7 * 86400:
+                if (isinstance(v, dict) and now - float(v.get('t') or 0) < 7 * 86400
+                        and not gamedata.earlier_build(v, build, since)):
                     fresh.add(int(k))
             except (TypeError, ValueError):
                 continue
@@ -626,6 +675,9 @@ class World:
 
         add(self.source_disagreements())
         add(sorted(important))
+        # everything your client checked on an earlier build, priced items first: a patch may have changed it
+        add(sorted((i for i, it in gd.items.items() if (it.checked or {}).get('earlier_build')),
+                   key=lambda i: (i not in self.prices, i)))
         # items whose source is unreliable for a field, the ones with prices first
         add(sorted(i for i, it in gd.items.items() if it.untrusted and i in self.prices))
         add(sorted(i for i, it in gd.items.items() if it.source in ('wowhead', 'questie') and i in self.prices))
