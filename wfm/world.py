@@ -325,15 +325,23 @@ class World:
             st.status = 'warn'
             st.note = 'The hotfix cache is from another client build; start the game once to refresh it.'
             return
-        h = hotfix.load_item_hotfixes(p, folder / 'ItemSparse.csv', folder / 'itemsparse_hotfix_layout.json')
+        name = 'itemsparse_hotfix_layout.json'
+        earlier = sorted((f for f in folder.parent.glob(f'*/{name}') if f.parent != folder),
+                         key=lambda f: [int(x) if x.isdigit() else 0 for x in f.parent.name.split('.')], reverse=True)
+        h = hotfix.load_item_hotfixes(p, folder / 'ItemSparse.csv', folder / name,
+                                      earlier_layouts=[*earlier, hotfix.SEED_LAYOUT])
         counts = gamedata.apply_hotfixes(self.gamedata, h.rows)
         self.hotfix_info = {'added': counts['added'], 'updated': counts['updated'], 'agreement': h.agreement,
+                            'field_agreement': h.field_agreement, 'fits': h.fits, 'layout_source': h.layout_source,
                             'unreliable': h.unreliable, 'changed_fields': h.changed_fields, 'inferred': h.inferred}
         st.file_time, st.loaded_at, st.version = int(p.stat().st_mtime), int(time.time()), f'build {h.cache_build}'
-        st.status = 'ok' if h.agreement >= 0.95 else 'warn'
+        st.status = 'ok' if h.fits else 'warn'
+        changed = ', '.join(f'{c} on {k:,}' for c, k in list(h.changed_fields.items())[:3])
         st.note = (f'{counts["added"]:,} items added and {counts["updated"]:,} updated from the data the Forever '
-                   f'server sent your client. Check: {h.agreement:.1%} of items in both decode exactly to the client '
-                   f'tables (the rest differ only where the server changed them). Fields not trusted: '
+                   f'server sent your client. Check, on the {h.shared:,} items that are in both: '
+                   f'{h.field_agreement:.1%} of their fields read the same as the client tables, and '
+                   f'{h.agreement:.1%} of the items match in every field (the rest differ where the server changed '
+                   f'them{": " + changed if changed else ""}). Record layout: {h.layout_source}. Fields not trusted: '
                    f'{", ".join(h.unreliable) or "none"}.')
         self.version += 1
 

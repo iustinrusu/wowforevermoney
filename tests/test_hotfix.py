@@ -1,8 +1,10 @@
 """The client hotfix cache decoder: layout inference from overlapping records, field grading, item overlay."""
 import csv
+import json
 import random
 import struct
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -73,6 +75,66 @@ class HotfixTests(unittest.TestCase):
         again = hotfix.load_item_hotfixes(self.cache, self.csv, layout_file)
         self.assertFalse(again.inferred, 'the saved layout is verified and reused')
         self.assertEqual(again.rows[21228], h.rows[21228])
+
+    def test_a_field_the_server_changed_on_many_items_keeps_the_layout(self):
+        # build 71346: the server raised RequiredLevel on 105 of 1,906 shared items; whole-record agreement fell under
+        # 95%, the app inferred again, no width fitted that column and the search ran for hours
+        layout_file = Path(self.d.name) / 'layout.json'
+        hotfix.load_item_hotfixes(self.cache, self.csv, layout_file)
+        raised = {i: dict(r, ItemLevel=r['ItemLevel'] + 10) for i, r in self.client.items() if 100 < i <= 112}
+        write_cache(self.cache, [(i, raised.get(i, r), 1) for i, r in self.client.items()])
+        h = hotfix.load_item_hotfixes(self.cache, self.csv, layout_file)
+        self.assertLess(h.agreement, 0.95, 'whole items: 12 changed and 5 letters')
+        self.assertTrue(h.fits)
+        self.assertFalse(h.inferred)
+        self.assertEqual(h.layout_source, 'saved for this build')
+        self.assertGreaterEqual(h.field_agreement, 0.98)
+        self.assertEqual(h.changed_fields.get('ItemLevel'), 12)
+        self.assertEqual(h.rows[105]['ItemLevel'], self.client[105]['ItemLevel'] + 10, 'server changes win')
+
+    def test_an_earlier_builds_layout_is_carried_over(self):
+        earlier = Path(self.d.name) / 'earlier.json'
+        first = hotfix.load_item_hotfixes(self.cache, self.csv, earlier)
+        layout_file = Path(self.d.name) / 'this_build.json'
+        h = hotfix.load_item_hotfixes(self.cache, self.csv, layout_file, earlier_layouts=[earlier])
+        self.assertFalse(h.inferred)
+        self.assertEqual(h.layout_source, 'carried over from client build 70938')
+        self.assertEqual(h.layout, first.layout)
+        self.assertTrue(layout_file.exists(), 'saved for this build, so the next load checks only that')
+        self.assertEqual(hotfix.load_item_hotfixes(self.cache, self.csv, layout_file).layout_source,
+                         'saved for this build')
+
+    def test_a_layout_that_does_not_fit_is_not_used(self):
+        good = hotfix.load_item_hotfixes(self.cache, self.csv).layout
+        wrong = Path(self.d.name) / 'wrong.json'
+        bad = [(c, k, 4 if c == 'ItemLevel' else s) for c, k, s in good]      # 2 bytes read as 4: every field after shifts
+        wrong.write_text(json.dumps({'layout': bad, 'build': 70900}), encoding='utf-8')
+        self.assertFalse(hotfix.fit(bad, [(blob(r), {k: str(v) for k, v in r.items()}) for r in self.client.values()]).ok)
+        h = hotfix.load_item_hotfixes(self.cache, self.csv, Path(self.d.name) / 'new.json', earlier_layouts=[wrong])
+        self.assertTrue(h.inferred)
+        self.assertEqual(h.layout, good)
+
+    def test_inference_gives_up_instead_of_searching_for_hours(self):
+        # 15 columns that are 0 everywhere fit every width, so a late column that fits none would make the search try
+        # every combination of them; it must stop after a fixed number of steps
+        cols = ['ID'] + [f'Zero_{i}' for i in range(15)] + ['Changed']
+        samples = []
+        for i in range(100):
+            row = {c: '0' for c in cols[1:]}
+            row['Changed'] = str(i)
+            samples.append((bytes(60) + struct.pack('<i', i + (1000 if i % 5 == 0 else 0)), row))   # 20% changed
+        started = time.monotonic()
+        with self.assertRaisesRegex(ValueError, 'within'):
+            hotfix.infer_layout(cols, samples)
+        self.assertLess(time.monotonic() - started, 10)
+
+    def test_seed_layout_is_shipped(self):
+        lay, build = hotfix._saved_layout(hotfix.SEED_LAYOUT)
+        widths = {c: (k, s) for c, k, s in lay}
+        self.assertIsNone(build, 'labelled as the seed, not as a build')
+        self.assertEqual(widths['SellPrice'], ('int', 4))
+        self.assertEqual(widths['RequiredLevel'], ('int', 1))
+        self.assertEqual(widths['Display_lang'], ('str', 0))
 
     def test_overlay_on_game_data(self):
         h = hotfix.load_item_hotfixes(self.cache, self.csv)

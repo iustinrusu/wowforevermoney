@@ -99,7 +99,7 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/markets.py` | Market tab "Biggest markets": every item that sells, ranked by price and market size, how it's obtained, the app's way in |
 | `wfm/classicdb.py` | cMaNGOS classic-db fishing/pool tables (Classic 1.12: fallback only, never Forever fact) |
 | `wfm/fishing.py` | fishing spots, your catch logs + Wowhead Forever counts, got-away and pace model |
-| `wfm/hotfix.py` | decodes the client's hotfix cache (DBCache.bin): exact Forever item data; layout inferred and graded |
+| `wfm/hotfix.py` | decodes the client's hotfix cache (DBCache.bin): exact Forever item data; layout checked by fit (structure, fields), carried over from earlier builds or the seed `wfm/hotfix_layout.json`, else inferred within a step limit |
 | `wfm/skinning.py` | skinning spots from Wowhead Forever "Skinned from" counts |
 | `wfm/wowhead_items.py` | Wowhead Forever item/object/npc pages read by hand: format, importer, mob drops, node yields |
 | `wfm/valuation.py` | an item's worth through every channel (AH, vendor, craft, open it) |

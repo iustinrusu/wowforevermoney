@@ -10,7 +10,11 @@ File format (version 9): header "XFTH", version, build, 32-byte hash; then entri
 
 The record layout (which bytes are which column, and how wide) isn't in the file. It's inferred from the records
 that are in both the cache and the client table (wago.tools CSV): every column must reproduce the known values,
-so a wrong layout can't pass. The inferred layout is checked on every load (agreement is reported).
+so a wrong layout can't pass. The layout is checked on every load (fit()): the records in both must decode to exactly
+their length and nearly all their fields to the client table's values. A new client build first tries this build's
+saved layout, then earlier builds' and the seed in the repository (hotfix_layout.json), and infers only if none fits;
+inference gives up after a fixed number of steps (2026-12-09: on build 71346 the server raised RequiredLevel on 105
+Craftsman's Writs, no width fitted that column, and the search backtracked for hours, freezing the app's watcher).
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 MAGIC = b'XFTH'
+SEED_LAYOUT = Path(__file__).with_name('hotfix_layout.json')    # a layout known to fit (ItemSparse, build 71309)
 TABLE_HASH = {'ItemSparse': 0x919BE54E, 'Item': 0x50238EC2}
 VALID = 1
 _INT = {1: '<b', 2: '<h', 4: '<i', 8: '<q'}
@@ -87,7 +92,12 @@ CANDIDATES = [('int', 4), ('uint', 4), ('float', 4), ('int', 2), ('uint', 2), ('
               ('int', 8), ('uint', 8)]
 
 
-def infer_layout(columns: list[str], samples: list[tuple[bytes, dict]], min_agree: float = 0.97) -> list[tuple]:
+class _GiveUp(Exception):
+    pass
+
+
+def infer_layout(columns: list[str], samples: list[tuple[bytes, dict]], min_agree: float = 0.97,
+                 max_steps: int | None = None) -> list[tuple]:
     """Find (column, kind, size) for every column but ID, so that decoding the sample blobs reproduces the CSV.
 
     Depth-first over columns in table order. At each column every width that agrees with >= min_agree of the
@@ -95,11 +105,21 @@ def infer_layout(columns: list[str], samples: list[tuple[bytes, dict]], min_agre
     ranked by agreement on the records where the value isn't 0, then by the usual 4-byte width. The layout
     must end exactly at the end of the blobs. Fields that still disagree where they're non-zero (the binary
     order can differ from the table's, e.g. PageID/LockID) are reported as unreliable by field_reliability().
+
+    A right layout is found in about one step per column. When a late column fits no width (the server changed it on
+    more than 1 - min_agree of the records), the search would try every combination of the many columns before it
+    that fit several widths: practically forever. So it gives up after max_steps (default 10 per column) and raises.
     """
     cols = [c for c in columns if c != 'ID']
     n = len(samples)
+    limit = max_steps if max_steps is not None else 10 * len(cols) + 100
+    steps = 0
 
     def solve(i: int, offsets: list[int]):
+        nonlocal steps
+        steps += 1
+        if steps > limit:
+            raise _GiveUp
         if i == len(cols):
             ok = sum(1 for (blob, _), off in zip(samples, offsets) if off == len(blob))
             return [] if ok >= min_agree * n else None
@@ -130,6 +150,9 @@ def infer_layout(columns: list[str], samples: list[tuple[bytes, dict]], min_agre
     sys.setrecursionlimit(max(old, len(cols) * 4 + 100))
     try:
         layout = solve(0, [0] * n)
+    except _GiveUp:
+        raise ValueError(f'could not infer a record layout that reproduces the client table within {limit} steps '
+                         f'(a column the server changed on many items, or a new record format)') from None
     finally:
         sys.setrecursionlimit(old)
     if layout is None:
@@ -152,6 +175,39 @@ def decode(blob: bytes, layout: list[tuple]) -> dict | None:
             return None
         out[col] = raw
     return out if pos == len(blob) else None
+
+
+FIT_WHOLE = 0.97     # share of the records in both that must decode to exactly their length
+FIT_FIELDS = 0.98    # share of their fields that must decode to the client table's value (build 71346: 99.9%; a
+                     # misplaced field turns every field after it into other bytes)
+
+
+@dataclass
+class Fit:
+    whole: float = 0.0      # records in both that decode to exactly their length
+    exact: float = 0.0      # records in both whose every field equals the client table (the server changes the rest)
+    fields: float = 0.0     # fields of those records that equal the client table
+
+    @property
+    def ok(self) -> bool:
+        """A layout fits by structure and by field. Not by whole records: the server may change one field on many
+        items (build 71346: RequiredLevel on 105 of 1,906), which says nothing about where the fields are."""
+        return self.whole >= FIT_WHOLE and self.fields >= FIT_FIELDS
+
+
+def fit(layout: list[tuple], overlap: list[tuple[bytes, dict]]) -> Fit:
+    whole = exact = same = cells = 0
+    for blob, row in overlap:
+        dec = decode(blob, layout)
+        cells += len(layout)
+        if dec is None:
+            continue
+        whole += 1
+        ok = sum(1 for c, raw in dec.items() if _matches(raw, row.get(c, '')))
+        same += ok
+        exact += ok == len(dec)
+    n = len(overlap)
+    return Fit(whole / n, exact / n, same / cells) if n and cells else Fit()
 
 
 def table_rows(csv_path: Path) -> tuple[list[str], dict[int, dict]]:
@@ -180,6 +236,10 @@ class HotfixItems:
     rows: dict[int, dict] = field(default_factory=dict)      # item id -> decoded ItemSparse columns (reliable only)
     layout: list = field(default_factory=list)
     agreement: float = 0.0          # share of overlapping records whose decode reproduces the client table exactly
+    field_agreement: float = 0.0    # share of the overlapping records' fields that do
+    fits: bool = False              # the layout fits (Fit.ok): every check on the page relies on it
+    shared: int = 0                 # records in both the cache and the client table
+    layout_source: str = ''         # where the layout came from, in words
     new_items: int = 0
     updated_items: int = 0
     changed_fields: dict[str, int] = field(default_factory=dict)   # column -> how many shipped items the server changed
@@ -191,39 +251,46 @@ class HotfixItems:
 UNRELIABLE_NZ = 0.9
 
 
+def _saved_layout(path) -> tuple[list[tuple] | None, int | None]:
+    try:
+        saved = json.loads(Path(path).read_text(encoding='utf-8'))
+        return [tuple(x) for x in saved.get('layout', [])] or None, saved.get('build')
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None, None
+
+
 def load_item_hotfixes(cache_path: Path, csv_path: Path, layout_file: Path | None = None,
-                       sample_size: int = 2000) -> HotfixItems:
+                       sample_size: int = 2000, earlier_layouts=()) -> HotfixItems:
+    """earlier_layouts: other layout files to try, in order (earlier builds' newest first, then SEED_LAYOUT), before
+    inferring one: the record format rarely changes between builds, and inferring is the slow, fragile part."""
     cache = read_cache(cache_path)
     recs = {rid: data for rid, (status, data) in cache.tables.get(TABLE_HASH['ItemSparse'], {}).items()
             if status == VALID and data}
     columns, client = table_rows(csv_path)
     overlap_ids = sorted(i for i in recs if i in client)
     overlap = [(recs[i], client[i]) for i in overlap_ids]
-    layout, inferred = None, False
-    if layout_file and Path(layout_file).exists():
-        try:
-            saved = json.loads(Path(layout_file).read_text(encoding='utf-8'))
-            layout = [tuple(x) for x in saved.get('layout', [])]
-        except (OSError, ValueError):
-            layout = None
-    out = HotfixItems(cache_build=cache.build)
-
-    def agreement(lay):
-        exact = 0
-        for blob, row in overlap:
-            dec = decode(blob, lay)
-            exact += dec is not None and all(_matches(raw, row.get(c, '')) for c, raw in dec.items())
-        return exact / len(overlap) if overlap else 0.0
-
-    if layout:
-        out.agreement = agreement(layout)
-    if not layout or out.agreement < 0.95:      # no saved layout, or the game changed it: infer again
+    out = HotfixItems(cache_build=cache.build, shared=len(overlap))
+    layout = checked = None
+    tried = ([(layout_file, None)] if layout_file else []) + [(p, 'carried') for p in earlier_layouts if p]
+    for path, how in tried:
+        lay, build = _saved_layout(path)
+        if not lay or [c for c, _, _ in lay] != [c for c in columns if c != 'ID']:
+            continue                    # missing, damaged, or for other columns
+        f = fit(lay, overlap)
+        if f.ok:
+            layout, checked = lay, f
+            out.layout_source = ('saved for this build' if how is None else
+                                 f'carried over from client build {build}' if build else 'the seed in the repository')
+            break
+    if layout is None:                  # nothing saved fits (the record format changed): infer one
         step = max(1, len(overlap) // sample_size)
         layout = infer_layout(columns, overlap[::step])
-        out.agreement, inferred = agreement(layout), True
-        if layout_file:
-            Path(layout_file).write_text(json.dumps({'layout': layout, 'build': cache.build}), encoding='utf-8')
-    out.layout, out.inferred = layout, inferred
+        checked, out.inferred, out.layout_source = fit(layout, overlap), True, 'inferred from this cache'
+    if layout_file and out.layout_source != 'saved for this build':
+        Path(layout_file).write_text(json.dumps({'layout': layout, 'build': cache.build,
+                                                 'source': out.layout_source}), encoding='utf-8')
+    out.layout = layout
+    out.agreement, out.field_agreement, out.fits = checked.exact, checked.fields, checked.ok
     rel = field_reliability(layout, overlap)
     changed = {}
     for blob, row in overlap:
