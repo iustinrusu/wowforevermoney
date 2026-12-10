@@ -288,6 +288,8 @@ def swing_check(found: dict) -> dict:
 
 
 if __name__ == '__main__':
+    import sys
+    sys.stdout.reconfigure(encoding='utf-8')  # the texts hold arrows; output sent to a file is cp1252 otherwise
     from .engine import Engine
     from .paths import GamePaths, find_wow_dir
     from .profile import apply

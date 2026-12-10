@@ -1021,6 +1021,12 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
     copper with the 17 Nov maintenance.
   - Guides give 5/20/60% of the vendor price for 2/8/24 h, refunded on a sale. They call it the WoW Classic rule, and
     it is not checked in Forever: never use it as fact.
+  - **Confirmed in game the same day** (ForeverMoneyBridge 1.6.12, three AH visits on build 71346; Data health "AH
+    deposits measured in your game"): 38 kinds of item measured at the faction AH, 5/20/60% of the vendor price for
+    2/8/24 h (the median of the 29 items a vendor pays 1s or more for); the rule gives the game's own deposit for every
+    one, and for all 19 stacks measured. The least a listing cost: 1c. The neutral AH charges more (left out). Every one
+    of 30 "Auction successful" mails gave the deposit back, and the AH took 5.0% of the sale price. So the guides'
+    rule holds on Forever, now as Forever fact, and profits count it (24-hour listings, Settings).
   - TSM's realm data on Forever has only `minBuyout`, `numAuctions` (listings, not units), `marketValueRecent` and
     `marketValue`. Nothing tells how deep the cheap listings go.
 
@@ -1357,8 +1363,8 @@ moved into `forever-data-next.md`.
 - Plan for today: whether a cooldown is ready is unknown (the step says "if it is ready"); snipes come from the last
   scan; items on the AH list can include gear you would rather keep (the step says so).
 - Not modelled: vendors with faction '' are treated as accessible; effort uses estimates. (AH deposits, unsold
-  listings, bulk buying and learning costs: counted since 2026-12-10, checklist B3; deposits once the addon has
-  measured them in game.)
+  listings, bulk buying and learning costs: counted since 2026-12-10, checklist B3; deposits measured in game the
+  same day.)
 - Tips for the remaining top picks (only Frilled Lichen 249399 is done).
 - Verify in game after the user /reloads: addon 1.4.1 saves gold correctly (1.4.0 saved 0 on logout; still unchecked on
   2026-11-14: the saved file predates the 1.4.1 install); vendor-price
@@ -1370,6 +1376,12 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (fifth part) The AH deposits are measured in game (Verified facts, 2026-12-10 AH deposit): 38
+  items, 5/20/60% of the vendor price for 2/8/24 h, the deposit back on all 30 sale mails. Profits count deposits from
+  now on. Fixed: `python -m wfm.audit` and `python -m wfm.anomalies` stopped with a UnicodeEncodeError when their
+  output went to a file (cp1252; the server-recipe check's texts have arrows). Both now write UTF-8; checked by
+  running both into files. Addon logs read: no ForeverMoneyBridge errors today.
 
 - **2026-12-10** (fourth part) Stack sizes from the other page (Decisions; the user: "Yes, fix it here", after reading
   session 14 found the Marefoil node undercounted). `wfm/wowhead_items.py`: `_add` keeps each row's average stack

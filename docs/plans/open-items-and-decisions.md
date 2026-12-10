@@ -83,7 +83,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       listings that don't sell, counted wherever an AH sale is valued once ForeverMoneyBridge 1.6.12 has measured the
       deposit in game (open the AH once, then /reload; until then none is counted); buying several of an ingredient
       (a labelled estimate); recipe learning costs (a payback line, and Top picks rank a recipe you don't know by its
-      first week after its price). Was: not counted in profits.
+      first week after its price). Was: not counted in profits. (2026-12-10 evening: measured in game, 38 items,
+      5/20/60% of the vendor price for 2/8/24 h, the deposit back on all 30 sale mails; profits count it now.)
 - [ ] B4. Not valued yet: coins inside containers, quest-item
       rewards, lockboxes beyond their contents.
 - [ ] B5. (2026-11-20: checked the saved file again: still no fishing logged, so nothing to check yet.) Pool
