@@ -15,6 +15,7 @@ from . import anomalies, audit, classicmobs, coverage
 from . import advisor as advisor_mod
 from . import altplanner as altplanner_mod
 from . import demand as demand_mod
+from . import progression as progression_mod
 from . import done as done_mod
 from . import niches as niches_mod
 from . import sniper as sniper_mod
@@ -116,6 +117,10 @@ class App:
             shown = {k for keys in (result.get('top') or {}).values() for k in keys} | \
                 {a.get('key') for a in ((result.get('plan') or {}).get('actions') or [])}
             events += anomalies.new_events((self.result or {}).get('anomalies'), result.get('anomalies') or {}, shown)
+            try:
+                events += self._mark_progression()        # before _mark_demand: it compares with the last phases
+            except Exception:
+                log('Server phase:\n' + traceback.format_exc())
             try:
                 events += self._mark_demand(result, settings, shown)
             except Exception:
@@ -576,10 +581,15 @@ class App:
     def investments(self) -> dict:
         s = self.effective_settings()[0]
         gd = self.world.gamedata
-        return investments_mod.build(
-            investments_mod.load_list(), gd.items if gd else {}, gd.recipes if gd else [], self.world.prices,
+        curated = investments_mod.load_list()
+        days_of, ctx, _ = self._demand_data()
+        out = investments_mod.build(
+            curated, gd.items if gd else {}, gd.recipes if gd else [], self.world.prices,
             lambda iid: self.history.series(iid, days=KEEP_DAYS), s.get('watchlist'), float(s.get('ah_cut', 0.05)),
-            s.get('sale_price_basis', 'realm'), demand_ctx=self._demand_data()[1])
+            s.get('sale_price_basis', 'realm'), demand_ctx=ctx)
+        out['server'] = progression_mod.build(curated, gd.items if gd else {}, self.world.prices, days_of, ctx,
+                                              self._markets_by_item()) if gd else None
+        return out
 
     def markets(self, qs=None) -> dict:
         """Biggest markets (markets.py): every item that sells, ranked by price and market size, with the app's ways
@@ -637,6 +647,29 @@ class App:
             return self._demand_days, self._demand_ctx, self._demand_phases
 
     DEMAND_KINDS = {'craft', 'vendor_flip', 'realm_dip', 'gather'}     # rows that sell their item on the AH
+
+    def _mark_progression(self) -> list[dict]:
+        """Server phase tracker (strategy item 4): alert when the server moves to another stage (the last one seen is
+        kept in data/progression_state.json) or when an item the next phase used in Classic starts rising."""
+        gd = self.world.gamedata
+        if not gd:
+            return []
+        days_of, ctx, phases = self._demand_data()
+        curated, _ = progression_mod.load(investments_mod.load_list(), gd.items)
+        est = progression_mod.estimate(curated, self.world.prices, days_of, gd.items, ctx)
+        nxt = next((p for p in curated if p['key'] == est['next']), None)
+        events = progression_mod.events(progression_mod.load_state().get('stage'), est,
+                                        {e['id'] for e in (nxt or {}).get('items', [])}, self._phases_prev, phases,
+                                        self.name, int(time.time()))
+        progression_mod.save_state(est['stage'])
+        return events
+
+    def _markets_by_item(self) -> dict:
+        """Biggest markets' rows by item (how each is obtained, the app's way in), built once per recompute."""
+        res = self.result
+        if getattr(self, '_markets_for', None) is not res or res is None:
+            self._markets_rows, self._markets_for = self._build_markets(), res
+        return {r['item_id']: r for r in self._markets_rows}
 
     def _mark_demand(self, result: dict, settings: dict, shown: set) -> list[dict]:
         """Peak and fade (strategy item 5): flag every craft, flip and material row whose item is rising, at its

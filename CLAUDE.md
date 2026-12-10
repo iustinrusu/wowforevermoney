@@ -122,6 +122,7 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/history.py` | SQLite price history: every realm scan for 14 days, then daily candles for a year |
 | `wfm/demand.py` | Market tab "Demand trends": items selling more or less than 2-4 weeks ago (region sold a day, weekly medians, against the typical item), and peak and fade (rising, at its peak, turning down, faded: flags on rows and My bags, alerts); also a signal on the item view and a line on Investments |
 | `wfm/market.py` | Market tab: one item's history, trends and market signals (sentiment) |
+| `wfm/progression.py` | Investments tab "Where the server is": the stage from Forever data (raid drops trading, endgame goods' share of gold traded), what rose before the next phase in Classic (`data/investments.json` "server_phases", labelled), alerts on a new stage |
 | `wfm/investments.py` | Investments tab: curated list (`data/investments.json`), trends, vendor floor, progression gauge |
 | `wfm/alerts.py` | change events and Windows toasts |
 | `wfm/tooltips.py` | slow cached Wowhead tooltip fetch for items missing from the game tables |

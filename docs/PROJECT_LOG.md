@@ -24,6 +24,20 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-10 Server phase tracker (strategy item 4; the user: "Yes, phase tracker").** `wfm/progression.py`. The
+  stage comes from Forever data only, in WoW Classic's order (levelling, many players at 60, Molten Core and Onyxia,
+  Blackwing Lair, Zul'Gurub, Ahn'Qiraj, Naxxramas): a raid counts as run when any of its own drops sells 1+ a day in
+  the region (TSM), and the latest such raid is the stage; else "many players at 60" when goods of item level 55 and
+  up take 50% or more of the gold the region trades a day (each item a week's median of sold a day x its sale price),
+  else levelling. Why these signals: whether a raid is open is not in any data the app reads, but its drops trading
+  is direct evidence; the endgame share moved 39% -> 57% while level-60 goods surged, and the Runecloth gauge (kept
+  as the second sign) is cloth only. The 50% line is the app's own rule, shown with the numbers. What rose before
+  each phase is hand-curated Classic history in `data/investments.json` "server_phases" (each id checked against the
+  item database; the pre-raid gear list from strategy item 5 is the "many players at 60" phase), every item shown
+  with its Forever data (sales then and now, peak-and-fade phase, price, how it is obtained, your way in). Alerts: the
+  stage changing (the last stage kept in `data/progression_state.json`, so across restarts) and an item of the next
+  phase starting to rise. On the Investments tab, above the cloth gauge.
+
 - **2026-12-10 Peak and fade (strategy item 5; the user: "Yes, peak-and-fade").** `demand.phase`. Each item's weekly
   sales (a week's median ending at each day of history, 3+ days of data) in today's market terms (divided by a market
   index: the typical item's week then against its last week), then its peak. Rising: at least 80% of the peak and the
@@ -1010,6 +1024,17 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-10 Forever's raids from TSM (region, 10 Dec): Molten Core's own drops (Fiery Core 17010, Lava Core 17011,
+  Core Leather 17012, Sulfuron Ingot 17203) are not in TSM's data at all; Scale of Onyxia 15410 has 29 listed on the
+  realm (40g) and none sold; Blackwing Lair's Elementium Ore, Zul'Gurub's coins and Primal leathers, Ahn'Qiraj's
+  scarabs and idols, Naxxramas's Wartorn scraps and Frozen Rune: none sold. Meanwhile raid consumables surge: Greater
+  Fire Protection Potion 17 -> 164 a day (a week's median, 13-19 Nov -> 4-10 Dec; 464 on TSM's latest day), Flask of
+  Supreme Power 1 -> 44, Elixir of the Mongoose 22 -> 551, Major Mana Potion 45 -> 501; every Greater Protection
+  Potion is rising. Goods of item level 55+ took 39% of the region's gold traded a day in the week to 19 Nov and 57% in
+  the week to 10 Dec; Runecloth 11% -> 20% of cloth sold. Crafted pre-raid gear barely trades in Forever: Devilsaur
+  Leggings 19 a day, Gauntlets 5, Lionheart Helm under 1; Truefaith Vestments, Robe of the Archmage, Hide of the
+  Wild, Stronghold Gauntlets none.
+
 - 2026-12-10 TSM's region numbers in our price history (16 days with scans, 13 Nov-10 Dec): region sold a day
   changes once a day (every busy item's value changes at one snapshot each morning, 06:00-12:00 UTC) and moves a
   median 23-26% from one day to the next even for items that sell 100+ or 1,000+ a day, so it is a short-window
@@ -1420,6 +1445,17 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (eighth part) Server phase tracker, strategy item 4 (Decisions, Verified facts). New
+  `wfm/progression.py` (`load`, `endgame_share`, `raid_status`, `estimate`, `item_rows`, `build`, `events`,
+  `load_state`, `save_state`); `data/investments.json` "server_phases" (6 phases, 26 entries for 24 items, 18 raid drops, all names
+  checked); `wfm/app.py`: `_mark_progression` in `recompute`, `_markets_by_item`, `investments()` adds `server`;
+  `web/app.js`: `serverPanel` (the stages, why, each raid's drops, "Get ready" and "Now" tables). Tests:
+  `tests/test_progression.py` (7, worked by hand, and the shipped list's shape); 635 pass. On the real data: "Many
+  players at 60", next "Molten Core and Onyxia"; all 9 of its items are selling more than 3-4 weeks ago, 7 rising
+  (Greater Fire Protection Potion 17 -> 164 a day; each with an Alchemy craft row). Checked in the browser pane (app
+  restarted on the new code): the panels, 375 px (no sideways scroll), no server errors; `data/progression_state.json`
+  saved (not committed: data/ is ignored).
 
 - **2026-12-10** (seventh part) Peak and fade, strategy item 5 (Decisions). `wfm/demand.py`: `weekly`,
   `market_index`, `phase`, `phases`, `turn_events`, `FLAGS`, `PHASES`, the "peak" list in `page` (`LISTS`),

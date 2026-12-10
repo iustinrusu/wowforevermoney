@@ -105,6 +105,69 @@
      "thesis": "Only caught in winter (Forever catches confirm it's winter now). Grilled Squid (+10 Agility) is raid food, so it should be worth more in summer when nobody can catch it.",
      "risk_note": "Spoils nothing, but lots of it is being caught now: buy only near the end of winter."}
   ],
+  "server_phases": {
+    "_about": "Server phase tracker (strategy item 4). The order of the phases and what rose before each are WoW Classic history, hand-curated on 2026-12-10: speculation, never Forever fact (Forever's own raid schedule is not known to the app). 'drops' are each raid's own drops: when any of them sells at least 1 a day in the region (TSM, Forever data), guilds are running that raid. Every id is checked against the item database; a mismatch is dropped and listed on the tab.",
+    "phases": [
+      {"key": "first_60s", "name": "Many players at 60",
+       "classic": "In WoW Classic, the first months with many players at 60 raised the price of pre-raid gear made by crafters and of the level-60 materials it takes. Once guilds raided, raid drops replaced that gear and its price faded.",
+       "items": [
+         {"id": 15062, "name": "Devilsaur Leggings", "note": "Pre-raid legs for rogues, hunters and warriors."},
+         {"id": 15063, "name": "Devilsaur Gauntlets", "note": "Pre-raid gloves for rogues, hunters and warriors."},
+         {"id": 15417, "name": "Devilsaur Leather", "note": "What the Devilsaur set is made of."},
+         {"id": 12640, "name": "Lionheart Helm", "note": "Pre-raid helm for warriors."},
+         {"id": 12784, "name": "Arcanite Reaper", "note": "Pre-raid two-handed axe."},
+         {"id": 15051, "name": "Black Dragonscale Shoulders", "note": "Hunters' pre-raid set, with fire resistance for Molten Core."},
+         {"id": 15050, "name": "Black Dragonscale Breastplate", "note": "Hunters' pre-raid set, with fire resistance for Molten Core."},
+         {"id": 14154, "name": "Truefaith Vestments", "note": "Priests' pre-raid robe."},
+         {"id": 14152, "name": "Robe of the Archmage", "note": "Mages' pre-raid robe."},
+         {"id": 18510, "name": "Hide of the Wild", "note": "Healers' pre-raid cloak."},
+         {"id": 12639, "name": "Stronghold Gauntlets", "note": "Warrior tanks' pre-raid gloves."}
+       ]},
+      {"key": "mc_ony", "name": "Molten Core and Onyxia",
+       "drops": [{"id": 17010, "name": "Fiery Core"}, {"id": 17011, "name": "Lava Core"}, {"id": 17012, "name": "Core Leather"},
+                 {"id": 17203, "name": "Sulfuron Ingot"}, {"id": 15410, "name": "Scale of Onyxia"}],
+       "classic": "In WoW Classic, fire resistance and raid consumables sold most once guilds started raiding Molten Core and Onyxia, and the consumables kept selling for the rest of the game.",
+       "items": [
+         {"id": 13457, "name": "Greater Fire Protection Potion", "note": "Fire resistance for Molten Core and Onyxia."},
+         {"id": 13510, "name": "Flask of the Titans", "note": "Raid flask."},
+         {"id": 13512, "name": "Flask of Supreme Power", "note": "Raid flask."},
+         {"id": 13511, "name": "Flask of Distilled Wisdom", "note": "Raid flask."},
+         {"id": 13468, "name": "Black Lotus", "note": "Every flask needs one."},
+         {"id": 13452, "name": "Elixir of the Mongoose", "note": "Raid elixir."},
+         {"id": 13454, "name": "Greater Arcane Elixir", "note": "Raid elixir."},
+         {"id": 13444, "name": "Major Mana Potion", "note": "Raid potion."},
+         {"id": 13446, "name": "Major Healing Potion", "note": "Raid potion."}
+       ]},
+      {"key": "bwl", "name": "Blackwing Lair",
+       "drops": [{"id": 18562, "name": "Elementium Ore"}],
+       "classic": "In WoW Classic, Blackwing Lair's last boss needed every raider in an Onyxia Scale Cloak, and some fights more fire resistance.",
+       "items": [
+         {"id": 15138, "name": "Onyxia Scale Cloak", "note": "Every raider needed one against Nefarian."},
+         {"id": 13457, "name": "Greater Fire Protection Potion", "note": "Fire resistance again."}
+       ]},
+      {"key": "zg", "name": "Zul'Gurub",
+       "drops": [{"id": 19698, "name": "Zulian Coin"}, {"id": 19706, "name": "Bloodscalp Coin"}, {"id": 19704, "name": "Sandfury Coin"},
+                 {"id": 19767, "name": "Primal Bat Leather"}, {"id": 19768, "name": "Primal Tiger Leather"}, {"id": 19774, "name": "Souldarite"}],
+       "classic": "In WoW Classic, Zul'Gurub brought nature-resistance fights and new crafted gear made from its own drops.",
+       "items": [
+         {"id": 13458, "name": "Greater Nature Protection Potion", "note": "Nature resistance."}
+       ]},
+      {"key": "aq", "name": "Ahn'Qiraj",
+       "drops": [{"id": 20858, "name": "Stone Scarab"}, {"id": 20859, "name": "Gold Scarab"}, {"id": 20882, "name": "Idol of War"},
+                 {"id": 21229, "name": "Qiraji Lord's Insignia"}],
+       "classic": "In WoW Classic, Ahn'Qiraj raised demand for nature resistance (Princess Huhuran), and before it opened a server-wide war effort bought large amounts of bars, cloth, herbs, leather and food.",
+       "items": [
+         {"id": 13458, "name": "Greater Nature Protection Potion", "note": "Nature resistance."}
+       ]},
+      {"key": "naxx", "name": "Naxxramas",
+       "drops": [{"id": 22376, "name": "Wartorn Cloth Scrap"}, {"id": 22682, "name": "Frozen Rune"}],
+       "classic": "In WoW Classic, Naxxramas raised demand for frost resistance (Sapphiron) and shadow protection (Loatheb).",
+       "items": [
+         {"id": 13456, "name": "Greater Frost Protection Potion", "note": "Frost resistance."},
+         {"id": 13459, "name": "Greater Shadow Protection Potion", "note": "Shadow protection."}
+       ]}
+    ]
+  },
   "progression_cloth": [
     {"id": 2589, "name": "Linen Cloth", "levels": "5-20"},
     {"id": 2592, "name": "Wool Cloth", "levels": "15-30"},

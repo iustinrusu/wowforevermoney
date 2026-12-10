@@ -15,7 +15,7 @@ data first, anything from Classic history labelled as speculation, plain-languag
 3. **Done 2026-11-15** ("With your own materials" column; project log). **Vertical integration**: when you gather an ingredient yourself (skin, mine, pick), show the craft both ways:
    ingredients bought on the AH, and your own ingredients at what you'd get for selling them, plus the gathering
    time. Shows when skin -> craft beats selling the leather.
-4. **Server phase tracker**: from the progression gauge (cloth tiers, Runecloth share) and price history, estimate
+4. **Done 2026-12-10** (Investments tab, "Where the server is"; project log). **Server phase tracker**: from the progression gauge (cloth tiers, Runecloth share) and price history, estimate
    where the server is (levelling, many at 60, raiding) and show a "prepare for the next phase" list: items that rose
    in Classic before each phase (fire resistance before Molten Core and Onyxia, flasks and raid consumables when
    raiding starts, pre-raid best-in-slot crafts that peak at first 60s and fade), clearly labelled as Classic history.
