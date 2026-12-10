@@ -106,9 +106,11 @@ C1. [ ] (in progress: the top 100 and the 4 skinning items done 2026-11-20; 2 mi
        queue's top 18 (four Silithus Twilight mobs, world-drop gear, patterns, Frostsaber Leather, Big Iron Fishing
        Pole), Floating Wreckage 180685 (still no pool loot).
        The same day: stack sizes from the other page where the bigger sample has none (Marefoil 1.81 a gather again).
-       Next: re-read Dreamfoil 13463 and Death Lotus 248822 (the Marefoil node's stack sizes), then the reading queue
-       from the top (High Councillor's Boots, Scroll of Strength IV, ...) and one pool page; see the plan's Progress
-       section)
+       2026-12-11, session 15: Dreamfoil and Death Lotus re-read (Mount Hyjal herbs 28g 98s -> 37g 59s an hour), the
+       queue's top 17 (Dredge Striker and Crusher, Frostsaber, Deathlash Scorpid 20g 20s an hour, Twilight Geolord,
+       world-drop gear, Aquamarine, Sandworm Meat), Floating Wreckage 180751 (still no pool loot).
+       Next: the reading queue from the top (Winterfall E'ko, Gryphonwing Long Bow, Cursed Mage, ...) and the next pool,
+       180901; see the plan's Progress section)
        **Forever source data for every material** (fixes "some skins not counted", pool loot, mob drops, node
        yields; the user's top priority for data accuracy, 2026-11-14): `docs/plans/material-coverage.md`. Work in the
        order at the top of that file: other Forever data sources, the item-page data format, 5 top pages a session

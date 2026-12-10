@@ -44,6 +44,26 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   the market limit and its kill speed, minus what Forever data shows; rare and named mobs (under 5 spawn points in
   QuestieDB) left out. An item without Forever source data: your share of the region's trade in it a day; items only
   dungeon mobs drop are left for the Dungeons view (C4). Read it from the top, skip pages read in the last month.
+- Session 15 (2026-12-11; the user: "Reading session 15"): 20 pages, 2 minutes apart, no block. First the re-reads
+  session 14 asked for: Dreamfoil 13463 (now 8 Forever drop rows, 8 chests, 5 containers, 3 fishing, and the Marefoil
+  node 566788: 361 of 391 gathers with stack sizes, 1/2/3 at 34/30/36%) and Death Lotus 248822 (4 nodes: on the
+  Marefoil node 24 of 391 gathers, no stack sizes). Then the reading queue's top 17 (it changed with the prices: mobs
+  first): npcs 11740 Dredge Striker, 11741 Dredge Crusher, 7431 Frostsaber (skinned 1,239 times), 9695 Deathlash
+  Scorpid (skinned 327), 11881 Twilight Geolord (5s 47c a kill); items 10137 High Councillor's Boots, 10310 Scroll of
+  Strength IV, 11733 Libram of Constitution, 20424 Sandworm Meat, 13070 Sapphiron's Scale Boots, 1713 Ankh of Life,
+  13003 Lord Alexander's Battle Axe, 9155 Arcane Elixir, 13036 Assassination Blade, 7909 Aquamarine (every way:
+  mobs, containers, chests, fishing, 8 veins, pickpocketing), 3914 Journeyman's Backpack, 867 Gloves of Holy Might.
+  One pool, object 180751 Floating Wreckage (not checked before): no Contains tab (A3 stays paused). The tab's storage
+  was empty again: reader set up from the file (SHA-256 3a63f75e... matched), `wfm_go3` written again. Batch saved
+  with `tools/receive_batch.py` (62,868 characters, SHA-256 1d1102ab... matched the tab's), kept as
+  `wfm_pages_saved_015`; `wfm_pages` NOT cleared (clearing needs a Wowhead page open). Pages: 243 items, 10 objects,
+  54 npcs. Still no Forever data on Wowhead (re-read later): Ankh of Life's and Sapphiron's Scale Boots' chests and
+  their disenchanting, Lord Alexander's Battle Axe's, Assassination Blade's and Gloves of Holy Might's disenchanting,
+  Arcane Elixir's mob drops (3 rows, small). Coverage: traded materials with Forever data for every way 120 -> 122 of
+  346, looted items 195 -> 204 of 3,083, dropped by mobs 123 -> 129, objects 49 -> 55. Results in
+  `docs/plans/mob-farming-review.md`. Next: the queue from the top (Winterfall E'ko 12431, Gryphonwing Long Bow 13022,
+  Cursed Mage 8524, Greater Mana Potion 6149, Plans: Mithril Spurs 7989, Superior Healing Potion 3928, ...) and the
+  next pool, 180901.
 - Session 14 (2026-12-10, to-do C1, started from another session): 20 pages, 2 minutes apart, no block. First object
   566788, the Marefoil herb node in Mount Hyjal: gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45,
   Death Lotus 23 (one gather in 16); its tab is called Herbalism, not Contains (the importer reads both). Then the

@@ -187,6 +187,23 @@ your share, so an hour of them would flood it (point 4).
     its bigger sample wins (checklist A4). Fixed the same day (the user: "Yes, fix it here"): the item page's average
     stack is used, Marefoil 1.81 a gather again; on the afternoon's prices the row is 27g 23s -> 29g 26s an hour.
     Dreamfoil and Death Lotus still count one each until their pages are read again.
+- **2026-12-11 Reading session 15 (the Silithus Dredge, Frostsaber, Deathlash Scorpid).** Both page sets on the same
+  prices and code: mob rows 1,428 -> 1,470 (with a gold an hour 783 -> 802); 381 rows changed (320 mob, 28 mining, 22
+  object, 9 herb, 2 skinning). New from their own pages, ranked among all 1,470 mob rows: Deathlash Scorpid (Burning
+  Steppes) 3g 52s -> 20g 20s an hour, 24th (18g 58s steady: Large Scorpid Claw 297 of 596 kills at 14s, Glowing
+  Scorpid Blood 100 at 34s, Mystery Meat; skinned 327 times); Frostsaber (Winterspring) 16g 06s, 36th (13g 98s steady:
+  Tiger Meat, Long Soft Tail, Sabertooth Fang, Patch of Fine Fur; 1,896 kills, skinned 1,239 times); Dredge Striker
+  (Silithus) 15g 63s, 40th (10g 56s steady: Sandworm Meat 1,749 of 4,644 kills at 34s); Twilight Geolord 2g 24s ->
+  13g 07s, 55th (7g 79s steady, 5s 47c coins a kill); Dredge Crusher 11g 33s, 62nd (8g 86s). Still well below the best
+  steady farms (Scarlet Spellbinder 89g, Wandering Skeleton 76g, Black Slayer 61g an hour on the same run). Second-guessed:
+  - **Mount Hyjal herbs 28g 98s -> 37g 59s an hour**: Dreamfoil's re-read page gives its stack sizes on the Marefoil
+    node (361 of 391 gathers, 1, 2 or 3 in about equal shares: about 2 a gather, was counted 1). Death Lotus's page
+    (24 of 391 gathers) gives none, so it still counts one a gather. Herbs elsewhere rise 2-6% (Dreamfoil's bigger
+    sample).
+  - **Irontree Wanderer (Felwood) 10g 45s -> 8g 60s**: its Dreamfoil drop rested on 1 kill in 21 on the old Dreamfoil
+    page; the new page no longer lists it. Its other herbs still rest on that same 21-kill sample (a floor, flagged).
+  - Rows for mobs that appear on the read items' pages (Libram of Constitution, Scroll of Strength IV, world-drop gear)
+    rise a little: their rare gear now counts, all flagged rare, so the steady rate doesn't move.
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath

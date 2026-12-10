@@ -30,7 +30,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       Pearl 5500; 20 read on 2026-11-15).
 - [x] A2. (done 2026-11-20: "some skins not counted" is gone from all 40 skinning spots) The 4 skinning items left:
       Black Whelp Scale (7286), Worn Dragonscale (8165), Green Dragonscale (15412), Chimera Leather (15423).
-- [ ] A3. (2026-12-10, session 14: Floating Wreckage 180685, not checked before, no Contains tab either.)
+- [ ] A3. (2026-12-11, session 15: Floating Wreckage 180751, not checked before, no Contains tab either.)
+      (2026-12-10, session 14: Floating Wreckage 180685, not checked before, no Contains tab either.)
       (2026-12-09, session 13: Firefin Snapper School 180657, not checked before, no Contains tab either.)
       (2026-12-07, session 12: Stonescale Eel Swarm 180712, not checked before, no Contains tab either.)
       (2026-12-06, session 11: Floating Debris 180655 again, still no Contains tab: still paused.)
@@ -43,6 +44,10 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       26 fishing-pool object pages, debris and wreckage first (list in the plan, step 3). Answers whether floating
       debris is where most of the fishing gold is (the user's hunch).
 - [ ] A4. Each herb and ore node's own page, so node values have no Classic parts left.
+      (2026-12-11, session 15: Dreamfoil and Death Lotus re-read. Dreamfoil gives its stack sizes on the Marefoil node,
+      about 2 a gather where it counted 1: Mount Hyjal herbs 28g 98s -> 37g 59s an hour. Death Lotus gives none, so it
+      still counts one a gather. Next node pages: the other herb and ore nodes, by the herbs and ores still on Classic
+      yields.)
       (2026-12-10, session 14: the first one, the Marefoil node 566788 in Mount Hyjal: 368 gathers, Dreamfoil 341,
       Marefoil 323, Stranglevine 45, Death Lotus 23. Found: a node page's rows give no stack sizes, and its sample
       beats the item page's (368 against 348), so Marefoil now counts 0.88 a gather where the Marefoil page said 1-3
@@ -50,6 +55,9 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       bigger sample gives no stack sizes, the other page's average stack is used; Marefoil 1.81 a gather again. Left:
       Dreamfoil and Death Lotus on this node count one each until their pages, read 2026-11-14, are read again.)
 - [ ] A5. Mobs' own pages, so mob farming counts every drop (coins, gray items, gear), not only materials.
+      (2026-12-11, session 15: 5 more, Dredge Striker 15g 63s an hour, Dredge Crusher 11g 33s, Frostsaber 16g 06s,
+      Deathlash Scorpid 3g 52s -> 20g 20s (24th of 1,470 mob rows), Twilight Geolord 2g 24s -> 13g 07s. 54 mob pages
+      in all.)
       (2026-12-10, session 14: 4 more, the Silithus Twilight camps: Twilight Stonecaller 16g 50s an hour (10g 53s
       steady), Twilight Master 12g 74s, Twilight Overlord 12g 20s, Twilight Flamereaver 10g; 472-806 kills each;
       Encrypted Twilight Text, Runecloth and 5-6s coins a kill. 49 mob pages in all.)

@@ -1044,6 +1044,10 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-11 (reading session 15) Dreamfoil's Wowhead Forever page on the Marefoil herb node in Mount Hyjal (object
+  566788): 361 of 391 gathers, 1, 2 or 3 a gather at 34/30/36% (about 2.02 a gather); Death Lotus's: 24 of 391
+  gathers (one in 16, as the node page said), no stack sizes.
+
 - 2026-12-10 Forever's raids from TSM (region, 10 Dec): Molten Core's own drops (Fiery Core 17010, Lava Core 17011,
   Core Leather 17012, Sulfuron Ingot 17203) are not in TSM's data at all; Scale of Onyxia 15410 has 29 listed on the
   realm (40g) and none sold; Blackwing Lair's Elementium Ore, Zul'Gurub's coins and Primal leathers, Ahn'Qiraj's
@@ -1465,6 +1469,20 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (third part) Wowhead reading session 15 (to-do C1; the user: "Reading session 15"). 20 pages, 2
+  minutes apart, no block: Dreamfoil and Death Lotus re-read (session 14's leftover), the reading queue's top 17 (5
+  mobs, 12 items) and one pool, Floating Wreckage 180751 (no Contains tab: pools stay paused, A3). The tab's storage was
+  empty: reader set up from `tools/wowhead_reader.js` (SHA-256 matched). Batch saved with `tools/receive_batch.py`
+  (62,868 characters, SHA-256 1d1102ab... matched the tab's). Ids and details: `docs/plans/material-coverage.md`
+  (session 15). Coverage: traded materials with Forever data for every way 120 -> 122 of 346, looted items 195 -> 204,
+  dropped by mobs 123 -> 129, objects 49 -> 55. `tools/compare_pages.py` on the same prices and code: mob rows 1,428 ->
+  1,470 (with a gold an hour 783 -> 802), 381 rows changed. Biggest: Deathlash Scorpid 3g 52s -> 20g 20s an hour
+  (24th of 1,470 mob rows), Frostsaber 16g 06s, Dredge Striker 15g 63s, Twilight Geolord 2g 24s -> 13g 07s, Dredge
+  Crusher 11g 33s; Mount Hyjal herbs 28g 98s -> 37g 59s (Dreamfoil's stack sizes on the Marefoil node); Irontree
+  Wanderer 10g 45s -> 8g 60s (a Dreamfoil drop on 1 kill in 21 is gone from the new page). Results:
+  `docs/plans/mob-farming-review.md`. No code changed; no downloads. The running app reloaded the pages by itself: Data
+  health shows 122 of 346 and the queue now starts at Winterfall E'ko.
 
 - **2026-12-11** (second part) Recipe finder, strategy item 6 (Decisions). New `wfm/recipefinder.py`
   (`forever_drops`, `ways`, `ahead_reason`, `clean`, `build`, `page`); `wfm/app.py`: `recipes()`, `/api/recipes`
