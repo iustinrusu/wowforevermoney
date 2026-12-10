@@ -1371,7 +1371,7 @@ moved into `forever-data-next.md`.
         picks, levelling).
   - ForeverMoneyBridge 1.6.12 measures deposits when the AH opens and saves sale mails. It is copied into WoW with
     `python -m wfm.profile`.
-  - Tests: 23 new (`tests/test_uncounted_costs.py` 20, `tests/test_meter_lua.py` 3); 612 pass.
+  - Tests: 24 new (`tests/test_uncounted_costs.py` 21, `tests/test_meter_lua.py` 3); 611 pass with the recipe-hotfix session's.
   - On the real data (nothing measured yet, so no deposit counted):
     - 560 of 729 craft rows have a bulk estimate (205 beyond the cheap listings). Devilsaur Leggings goes from 5g 5s
       to 4g 55s a craft.
