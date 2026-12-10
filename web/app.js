@@ -57,6 +57,10 @@ const FLAGS = {
   bulk_estimate: ['', 'bulk buying counted', 'You buy a day\'s worth of an ingredient at once, and only the first few are at the lowest listing. The cost counts the later ones dearer: an estimate from TSM\'s lowest listing, how many listings there are and its average of the cheapest listings at the last scan. The ingredients table says how many and at about what price'],
   bulk_deep: ['warn', 'buys deep into the listings', 'A day\'s worth of an ingredient is more than the cheapest 15% of your realm\'s listings, and TSM says nothing about the prices beyond them. Counted at TSM\'s average of the cheapest listings, so the real cost is likely higher'],
   server_mats: ['good', 'materials from the server', 'The Forever server changed what this recipe takes (a hotfix: on 9 Dec 2026 over 150 recipes got cheaper), and the game files still list the old materials. Its cost uses what the server sent your client (its hotfix cache); open the row to see what changed'],
+  demand_rising: ['good', 'demand rising', 'Peak and fade (Market tab, Demand trends): the region sells more of this item each week and is near its highest so far. Sell into it'],
+  demand_peak: ['', 'demand at its peak', 'Peak and fade (Market tab, Demand trends): the region\'s sales of this item rose and are near their highest so far, but no longer climbing fast. Sell what you make; don\'t build up stock'],
+  demand_turning: ['warn', 'demand turning down', 'Peak and fade (Market tab, Demand trends): the region\'s sales of this item rose to a peak and are now 20-40% below it, counting the whole market\'s change. Stop stocking up; sell what you hold'],
+  demand_faded: ['warn', 'demand faded', 'Peak and fade (Market tab, Demand trends): the region\'s sales of this item rose to a peak and are now over 40% below it, counting the whole market\'s change. Sell what you hold; make only what sells within a day or two'],
   slow_payback: ['warn', 'slow to pay back', 'You don\'t know this recipe yet (TSM\'s recipe list), and its sales over the first days (Settings: a new recipe\'s price spread over) earn less than it costs to learn. Kept out of Top picks; the row says after how many crafts it pays back'],
   learn_first: ['', 'learn it first', 'TSM\'s recipe list for your character doesn\'t have this recipe: learn it first. Its price is spread over the first days in the ranking (Settings), and the row says when it pays back'],
   limited_mat: ['warn', 'ingredient in limited stock', 'An ingredient comes from a vendor who has only a few at a time and restocks slowly, and buying more on the auction house would not pay (or nobody lists it there): this row counts only as many crafts as that vendor\'s stock allows'],
@@ -656,14 +660,23 @@ const waysCell = (r) => r.ways.length ? r.ways.map((w) => `<div><span class="pil
 // a day number (days since 1970, UTC) and a week of them, as dates
 const dayText = (d) => new Date(d * 86400000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', timeZone: 'UTC'});
 const weekText = (w) => w ? (w.from === w.to ? dayText(w.from) : `${dayText(w.from)}–${dayText(w.to)}`) : '';
+// an item's peak-and-fade phase (demand.phase): its name, and on hover its peak, how far below it the item is now
+// in today's market terms, and what to do
+const PHASE_CLS = {rising: 'up', at_peak: '', turning: 'down', faded: 'down'};
+function phasePill(ph) {
+  if (!ph || !ph.phase) return '';
+  const grew = ph.peak_sold ? ph.peak_now_terms / ph.peak_sold - 1 : 0;
+  const tip = `Peak and fade: the region sold ${num(ph.peak_sold, ph.peak_sold < 10 ? 1 : 0)} a day at its peak (the week to ${dayText(ph.peak_day)})${ph.low_day !== null && ph.low_day !== undefined ? `, up from ${num(ph.low_sold, ph.low_sold < 10 ? 1 : 0)} (the week to ${dayText(ph.low_day)})` : ''}; ${num(ph.now_sold, ph.now_sold < 10 ? 1 : 0)} a day over the last week. ${Math.abs(grew) >= 0.005 ? `The typical item sells ${num(Math.abs(grew) * 100, 0)}% ${grew > 0 ? 'more' : 'less'} now than that week, so in today's market the peak is worth ${num(ph.peak_now_terms, 0)} a day and ` : 'So '}the item is ${num(Math.abs(ph.off_peak) * 100, 0)}% ${ph.off_peak < 0 ? 'below' : 'above'} its peak. ${ph.text}`;
+  return `<span class="flag ${PHASE_CLS[ph.phase] === 'down' ? 'warn' : (ph.phase === 'rising' ? 'good' : '')}" title="${esc(tip)}">${esc(ph.label)}${ph.off_peak <= -0.005 ? ` ${num(ph.off_peak * 100, 0)}%` : ''}</span>`;
+}
 // one line for an item's demand trend (demand.py), with the weeks and the likely reason on hover
-function demandPill(c) {
+function demandPill(c, ph) {
   const t = c && c.vs_then;
-  if (!t) return '';
+  if (!t) return ph && ph.phase ? `<div>${phasePill(ph)}</div>` : '';
   const dir = t.trend === 'up' ? '<span class="up">▲ selling more</span>' : (t.trend === 'down' ? '<span class="down">▼ selling less</span>' : 'in step with the market');
   const was = t.from_nothing ? 'none' : num(c.then.sold, c.then.sold < 10 ? 1 : 0);
   const tip = `Sold a day in the whole region (TSM), the median over each week: ${was} over ${weekText(c.then)}, ${num(c.now.sold, c.now.sold < 10 ? 1 : 0)} over ${weekText(c.now)}. ${c.reading_text}`;
-  return `<div class="pill" title="${esc(tip)}">${dir}: ${was} → ${num(c.now.sold, c.now.sold < 10 ? 1 : 0)} a day</div>`;
+  return `<div class="pill" title="${esc(tip)}">${dir}: ${was} → ${num(c.now.sold, c.now.sold < 10 ? 1 : 0)} a day</div>${ph && ph.phase ? `<div>${phasePill(ph)}</div>` : ''}`;
 }
 // Demand trends (demand.py, strategy item 9): items selling more, or less, than 2-4 weeks ago, set against how the
 // typical item changed over the same weeks (the whole region sells more as the server fills up)
@@ -673,10 +686,10 @@ async function demandPanel() {
   const limit = +(sessionStorage.getItem('dmLimit') || 25);
   const d = await api(`/api/demand?dir=${dir}&filter=${filt}&limit=${limit}`);
   const c = d.context, st = d.settings || {};
-  const head = '<h2>Demand trends <small>what sells more, or less, than a few weeks ago</small></h2>';
+  const head = '<h2>Demand trends <small>what sells more, or less, than a few weeks ago, and what is past its peak</small></h2>';
   if (!c || !c.then) return `<div class="panel">${head}<div class="empty">Not enough price history yet. This compares the last week of region sales with a week 2 to 4 weeks earlier, so it needs snapshots from both (the app saves one at every TSM scan while it runs).</div></div>`;
   const nowWeek = {from: c.today - 6, to: c.today}, thenWeek = {from: c.today - c.then[1] + 1, to: c.today - c.then[0]};
-  const typ = c.typical_then, typW = c.typical_prev, up = dir !== 'down';
+  const typ = c.typical_then, typW = c.typical_prev, up = dir !== 'down', peak = dir === 'peak';
   const sold = (w) => w ? num(w.sold, w.sold < 10 ? 1 : 0) : '–';
   const lastWeek = (r) => {
     const t = r.vs_prev;
@@ -684,10 +697,22 @@ async function demandPanel() {
     const word = t.trend === 'up' ? (up ? 'still rising' : 'picking up again') : (t.trend === 'down' ? (up ? 'turning down' : 'still falling') : 'levelling off');
     return `${t.from_nothing ? '<span class="up">new</span>' : chg(t.change)}<div class="pill">${word}</div>`;
   };
-  const body = (d.rows || []).map((r) => {
+  const itemCell = (r) => `${rankCell(r.rank)}<td>${itemLink(r.item_id, r.name, r.quality)}<div class="hint">${esc(r.category)}${r.yours ? ' · <b class="yours-tag">you can get this</b>' : ''}</div>${r.phase ? `<div>${phasePill(r.phase)}</div>` : ''}</td>`;
+  // past their peak (strategy item 5): the peak, now, how far below it in today's market, the gold a day lost since
+  const peakBody = () => (d.rows || []).map((r) => {
+    const ph = r.phase;
+    return `<tr class="row${r.yours ? ' yours' : ''}" data-item="${r.item_id}">${itemCell(r)}
+    <td class="num" title="${esc(`The region's highest week so far: a week's median ending on that day, ${st.peak_days}+ days with data`)}">${num(ph.peak_sold, ph.peak_sold < 10 ? 1 : 0)}<div class="pill">week to ${esc(dayText(ph.peak_day))}</div></td>
+    <td class="num">${num(ph.now_sold, ph.now_sold < 10 ? 1 : 0)}<div class="pill">last week</div></td>
+    <td class="num" title="${esc(`How far below its peak it sells now, counting how the whole market changed since that week (in today's market the peak is worth ${num(ph.peak_now_terms, 0)} a day)`)}">${chg(ph.off_peak)}</td>
+    <td class="num">${money(r.now.price)}<div class="pill">${r.price_change !== null && r.price_change !== undefined ? `${chg(r.price_change)} in 3-4 weeks` : 'no earlier price'}</div></td>
+    <td class="num">${money(r.peak_lost)}</td>
+    <td>${esc(ph.text)}</td><td>${waysCell(r)}</td></tr>`;
+  }).join('');
+  const body = peak ? peakBody() : (d.rows || []).map((r) => {
     const t = r.vs_then;
-    const tip = t.from_nothing ? 'It sold none that week.' : `It sold ${num(t.change * 100, 0)}% ${t.change >= 0 ? 'more' : 'less'}; the typical item changed ${num((typ.factor - 1) * 100, 0)}%, so this one did ${num(t.rel, 1)} times as well as the typical item.`;
-    return `<tr class="row${r.yours ? ' yours' : ''}" data-item="${r.item_id}">${rankCell(r.rank)}<td>${itemLink(r.item_id, r.name, r.quality)}<div class="hint">${esc(r.category)}${r.yours ? ' · <b class="yours-tag">you can get this</b>' : ''}</div></td>
+    const tip = t.from_nothing ? 'It sold none that week.' : `It sold ${num(Math.abs(t.change) * 100, 0)}% ${t.change >= 0 ? 'more' : 'less'} than then; the typical item sold ${num(Math.abs(typ.factor - 1) * 100, 0)}% ${typ.factor >= 1 ? 'more' : 'less'}, so this one did ${num(t.rel, 2)} times as well as the typical item.`;
+    return `<tr class="row${r.yours ? ' yours' : ''}" data-item="${r.item_id}">${itemCell(r)}
     <td class="num" title="${esc(`Median over ${r.then.days} days with data, ${weekText(r.then)}`)}">${t.from_nothing ? 'none' : sold(r.then)}</td>
     <td class="num" title="${esc(`Median over ${r.now.days} days with data, ${weekText(r.now)}`)}">${sold(r.now)}</td>
     <td class="num" title="${esc(tip)}">${t.from_nothing ? '<span class="up">new</span>' : chg(t.change)}</td>
@@ -702,10 +727,19 @@ async function demandPanel() {
   return `<div class="panel">${head}
     <div class="hint">Region sales over <b>${weekText(nowWeek)}</b> against <b>${weekText(thenWeek)}</b>. Over those weeks the typical item sold ${typText(typ)} (the middle of ${num(typ.items, 0)} items that sell at least ${st.min_sold} a day), so an item counts as selling more only when it did at least ${st.rise} times as well as that, and as selling less when it did at most ${num(1 / st.rise, 2)} times as well.</div>
     <div class="controls">
-      <label class="chk">Show <select id="dm-dir">${opt('up', `Selling more (${num(d.up, 0)})`, dir)}${opt('down', `Selling less (${num(d.down, 0)})`, dir)}</select></label>
+      <label class="chk">Show <select id="dm-dir">${opt('up', `Selling more (${num(d.up, 0)})`, dir)}${opt('down', `Selling less (${num(d.down, 0)})`, dir)}${opt('peak', `Past their peak (${num(d.peak, 0)})`, dir)}</select></label>
       <label class="chk">Items <select id="dm-filter">${opt('all', 'All', filt)}${opt('way', 'Ones the app has a way into', filt)}${opt('yours', 'Ones you can get now', filt)}</select></label>
     </div>
-    ${shown ? `<div class="tablewrap"><table><thead><tr><th class="rk">#</th><th title="The item: click the row for everything about it">Item</th>
+    ${shown && peak ? `<div class="tablewrap"><table><thead><tr><th class="rk">#</th><th title="The item: click the row for everything about it. Under it, its phase: hover for the numbers">Item</th>
+      <th class="num" title="Sold a day in the whole region (TSM) in its best week so far">Sold a day at the peak</th>
+      <th class="num" title="Sold a day in the whole region (TSM), the median over ${esc(weekText(nowWeek))}">Sold a day now</th>
+      <th class="num" title="How far below its peak it sells now, counting how the whole market changed since then. Turning down: 20-40% below; faded: over 40%">Below the peak</th>
+      <th class="num" title="What one sells for in the region now (TSM's average sale price, a long average that moves slowly), and its change over the 3-4 weeks">Price each</th>
+      <th class="num" title="Gold a day the item's market lost since its peak: the price now times (its peak in today's market minus what it sells now). The list is in this order.">Gold a day lost since the peak</th>
+      <th title="What the phase means for selling and stocking">What to do</th>
+      <th title="The app's rows that supply this item, best first: a craft or flip with its profit a day, a farming spot with its gold an hour">Your way in</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="controls"><span class="hint">Showing ${num(shown, 0)} of ${num(d.total, 0)}.</span>${shown < d.total ? ' <button class="btn" id="dm-more">Show 25 more</button>' : ''}</div>`
+    : shown ? `<div class="tablewrap"><table><thead><tr><th class="rk">#</th><th title="The item: click the row for everything about it. Under it, its peak-and-fade phase when it has one: hover for the numbers">Item</th>
       <th class="num" title="Sold a day in the whole region (TSM), the median over ${esc(weekText(thenWeek))}">Sold a day then</th>
       <th class="num" title="Sold a day in the whole region (TSM), the median over ${esc(weekText(nowWeek))}">Sold a day now</th>
       <th class="num" title="How much more or less it sells now than then. The typical item: ${esc(typText(typ))}">Change</th>
@@ -716,7 +750,7 @@ async function demandPanel() {
       <th title="The app's rows that supply this item, best first: a craft or flip with its profit a day, a farming spot with its gold an hour">Your way in</th></tr></thead><tbody>${body}</tbody></table></div>
       <div class="controls"><span class="hint">Showing ${num(shown, 0)} of ${num(d.total, 0)}.</span>${shown < d.total ? ' <button class="btn" id="dm-more">Show 25 more</button>' : ''}</div>`
       : '<div class="empty">No items here.</div>'}
-    <details class="how"><summary>How this is worked out</summary><div>From TSM's region numbers in this app's own price history (Forever data, the same for every realm, so the starter history counts too). TSM's "sold a day" changes once a day and swings by about a quarter from one day to the next even for items that sell thousands, so one day says little: each week here is the median of its days, and needs at least ${st.min_days} of them. The whole region sells more as the server fills up and more players use TSM, so each item is set against the typical item over the same weeks, and items that sell fewer than ${st.min_sold} a day in both weeks are left out (too few to tell). "Last week" compares the last 7 days with the 7 before them, to show whether a change is still going or has turned. The likely reason reads the sales and the price together: more sold at a higher price means more people want it; more sold at a lower price means more of it is offered; fewer sold at a higher price means it got scarcer; fewer at a lower price means fewer want it. A price change under ${num(st.price_move * 100, 0)}% counts as about the same. These describe what the region did, not a forecast, and sales mix supply and demand, so read them as hints.</div></details></div>`;
+    <details class="how"><summary>How this is worked out</summary><div>From TSM's region numbers in this app's own price history (Forever data, the same for every realm, so the starter history counts too). TSM's "sold a day" changes once a day and swings by about a quarter from one day to the next even for items that sell thousands, so one day says little: each week here is the median of its days, and needs at least ${st.min_days} of them. The whole region sells more as the server fills up and more players use TSM, so each item is set against the typical item over the same weeks, and items that sell fewer than ${st.min_sold} a day in both weeks are left out (too few to tell). "Last week" compares the last 7 days with the 7 before them, to show whether a change is still going or has turned. The likely reason reads the sales and the price together: more sold at a higher price means more people want it; more sold at a lower price means more of it is offered; fewer sold at a higher price means it got scarcer; fewer at a lower price means fewer want it. A price change under ${num(st.price_move * 100, 0)}% counts as about the same. These describe what the region did, not a forecast, and sales mix supply and demand, so read them as hints.<br><br><b>Peak and fade.</b> Goods rise when players reach the levels that use them and fade once they move on (in WoW Classic, pre-raid gear rose as players reached 60 and fell once raid gear replaced it; Forever's own history shows it already, with mid-level cloth, bars and shards peaking in late November). For every item that sold at least ${st.peak_min} a day at its best, the app takes a week's median ending at each day of history (with at least ${st.peak_days} days of data), puts it in today's market terms (each week divided by how the typical item then compared with now) and finds the peak. <b>Rising</b>: at least ${num(st.near_peak * 100, 0)}% of its peak and the last week sold at least ${st.still_rising} times the week before, against the typical item: sell into it. <b>At its peak</b>: near the peak, no longer climbing fast: sell what you make, don't build up stock. <b>Turning down</b>: ${num(st.faded * 100, 0)}-${num(st.near_peak * 100, 0)}% of its peak, the peak at least ${st.turn_days} days back: stop stocking, sell what you hold. <b>Faded</b>: under ${num(st.faded * 100, 0)}%. Only items that rose to their peak (at least ${st.rise} times their low before it) get a phase; one that only ever fell is just selling less. The same phase shows as a flag on crafts, flips and material rows, and in My bags, and an alert comes when an item you watch, hold or see in Top picks or the plan turns down.</div></details></div>`;
 }
 // Biggest markets (markets.py, the user's idea 2026-11-19): every item that sells, ranked by price and market size;
 // a glowing gold border marks the ones you can get now (a craft, flip or farming spot you can do)
@@ -1138,7 +1172,7 @@ const VIEWS = {
         <td class="num" title="Buy price now compared with TSM's long-term realm average: below it is cheaper than usual">${chg(r.vs_long_term)}<div class="pill">avg ${money(r.long_term)}</div></td>
         <td class="num" title="${esc(span)}">${chg(t.change)}</td>
         <td class="num">${chg(t.change_7d)}</td>
-        <td class="num">${num(r.sold_per_day, 0)}<div class="pill">${r.sale_rate !== null && r.sale_rate !== undefined ? (r.sale_rate * 100).toFixed(0) + '% sell' : ''}</div>${demandPill(r.demand)}</td>
+        <td class="num">${num(r.sold_per_day, 0)}<div class="pill">${r.sale_rate !== null && r.sale_rate !== undefined ? (r.sale_rate * 100).toFixed(0) + '% sell' : ''}</div>${demandPill(r.demand, r.phase)}</td>
         <td class="num" title="What you'd lose if the price fell to what a vendor pays">${chg(r.downside)}<div class="pill">vendor ${money(r.vendor_sell)}</div></td>
         <td><span class="flag ${risk[r.risk] || ''}">${esc(r.risk)} risk</span>${flagHtml(r.flags)}</td>
         <td><button class="btn" data-watch="${r.item_id}">${r.watching ? 'Watching' : 'Watch'}</button></td></tr>`;
@@ -1171,7 +1205,7 @@ const VIEWS = {
   },
   async changes() {
     const ev = await api('/api/events');
-    return `<div class="panel"><h2>What changed <small>new top picks, snipes and watchlist moves, newest first</small></h2>
+    return `<div class="panel"><h2>What changed <small>new top picks, snipes, watchlist moves and sales turning down past their peak, newest first</small></h2>
       ${ev.length ? `<table><tbody>${ev.map((e) => `<tr class="row" data-item="${e.item_id || ''}"><td class="pill" style="white-space:nowrap">${new Date(e.ts * 1000).toLocaleString()}</td><td>${linkName(e.text, e.item_id, e.item_name, e.quality)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nothing yet. Changes appear after the next TSM price update.</div>'}</div>`;
   },
   async health() {

@@ -19,8 +19,11 @@ data first, anything from Classic history labelled as speculation, plain-languag
    where the server is (levelling, many at 60, raiding) and show a "prepare for the next phase" list: items that rose
    in Classic before each phase (fire resistance before Molten Core and Onyxia, flasks and raid consumables when
    raiding starts, pre-raid best-in-slot crafts that peak at first 60s and fade), clearly labelled as Classic history.
-   Alerts when the gauge or an item's sales cross a threshold.
-5. **Peak-and-fade items**: pre-raid BiS crafts and their mats (Devilsaur set, Devilsaur Leather) rise when players
+   Alerts when the gauge or an item's sales cross a threshold. (From item 5, 2026-12-10: the curated Classic
+   pre-raid gear list goes here, Devilsaur set and the like, labelled Classic history, each with its Forever phase from
+   `demand.phase`; alerts on turns already exist for items you watch, hold or see in Top picks.)
+5. **Done 2026-12-10** (Market tab, Demand trends "Past their peak"; flags on rows and My bags; project log; the
+   curated Classic pre-raid list moved to item 4). **Peak-and-fade items**: pre-raid BiS crafts and their mats (Devilsaur set, Devilsaur Leather) rise when players
    reach 60 and fall when raid gear replaces them: track them with trends and say "sell into the peak" while sales
    are rising, "stop stocking" when they turn.
 6. **Recipe finder**: where each pattern comes from (vendor with limited stock and restock, drop, world drop, quest,

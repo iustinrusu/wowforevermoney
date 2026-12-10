@@ -120,7 +120,7 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/updater.py` | update on start: pulls the latest main (setting `auto_update`); run.py restarts on new code |
 | `wfm/plan.py` | "Your plan for today": cash-in, cooldowns, routines, snipe, farming, big flip, goal as ranked steps |
 | `wfm/history.py` | SQLite price history: every realm scan for 14 days, then daily candles for a year |
-| `wfm/demand.py` | Market tab "Demand trends": items selling more or less than 2-4 weeks ago (region sold a day, weekly medians, against the typical item); also a signal on the item view and a line on Investments |
+| `wfm/demand.py` | Market tab "Demand trends": items selling more or less than 2-4 weeks ago (region sold a day, weekly medians, against the typical item), and peak and fade (rising, at its peak, turning down, faded: flags on rows and My bags, alerts); also a signal on the item view and a line on Investments |
 | `wfm/market.py` | Market tab: one item's history, trends and market signals (sentiment) |
 | `wfm/investments.py` | Investments tab: curated list (`data/investments.json`), trends, vendor floor, progression gauge |
 | `wfm/alerts.py` | change events and Windows toasts |

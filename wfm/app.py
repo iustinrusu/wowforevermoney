@@ -76,6 +76,8 @@ class App:
         self._values_prev: dict | None = None   # the last price update's values, to compare with
         self._alts_lock = threading.Lock()      # the alt planner's levelling paths, worked out once per recalculation
         self._alts_for = None
+        self._demand_lock = threading.Lock()    # demand trends: read again after each new TSM scan (demand.py)
+        self._phases_prev: dict | None = None   # each item's peak-and-fade phase at the last recalculation
 
     # ---------- compute ----------
     def _load_tips(self) -> dict:
@@ -114,6 +116,10 @@ class App:
             shown = {k for keys in (result.get('top') or {}).values() for k in keys} | \
                 {a.get('key') for a in ((result.get('plan') or {}).get('actions') or [])}
             events += anomalies.new_events((self.result or {}).get('anomalies'), result.get('anomalies') or {}, shown)
+            try:
+                events += self._mark_demand(result, settings, shown)
+            except Exception:
+                log('Demand trends:\n' + traceback.format_exc())
             self.result, self.generated_at = result, int(time.time())
             self._track_swings(result, settings)
             self.reading_queue = self._reading_queue(result, settings)
@@ -615,34 +621,63 @@ class App:
         return market_mod.build(iid, gd.items.get(iid) if gd else None, self.world.prices.get(iid),
                                 self.history.series(iid, days=KEEP_DAYS), time.time(), demand_ctx=self._demand_data()[1])
 
-    def _demand_data(self) -> tuple[dict, dict | None]:
-        """Demand trends' inputs (demand.py), read once per recompute: every item's region sold a day and sale price
-        by day, and what all comparisons share (the weeks compared, the typical item's change)."""
-        res = self.result
-        if getattr(self, '_demand_for', None) is not res or res is None:
-            days_of = self.history.region_days()
-            self._demand_days, self._demand_ctx = days_of, demand_mod.context(days_of)
-            self._demand_rows, self._demand_for = None, res
-        return self._demand_days, self._demand_ctx
+    def _demand_data(self) -> tuple[dict, dict | None, dict]:
+        """Demand trends' inputs (demand.py): every item's region sold a day and sale price by day, what all
+        comparisons share (the weeks compared, the typical item's change, the market index) and each item's
+        peak-and-fade phase. Read again only after a new TSM scan is saved (region sold a day changes once a day)."""
+        with self._demand_lock:
+            last = self.history.scans(1)
+            key = (last[0]['ts'] if last else None, (self.history.seed() or {}).get('made'))
+            if getattr(self, '_demand_key', 'unset') != key:
+                days_of = self.history.region_days()
+                ctx = demand_mod.context(days_of)
+                self._demand_days, self._demand_ctx = days_of, ctx
+                self._demand_phases = demand_mod.phases(days_of, ctx)
+                self._demand_key, self._demand_rows_for = key, None
+            return self._demand_days, self._demand_ctx, self._demand_phases
+
+    DEMAND_KINDS = {'craft', 'vendor_flip', 'realm_dip', 'gather'}     # rows that sell their item on the AH
+
+    def _mark_demand(self, result: dict, settings: dict, shown: set) -> list[dict]:
+        """Peak and fade (strategy item 5): flag every craft, flip and material row whose item is rising, at its
+        peak, turning down or faded, and alert when an item you watch, hold or see in Top picks or the plan turns down."""
+        _, _, phases = self._demand_data()
+        for o in result['opportunities']:
+            ph = phases.get(o.item_id) if o.kind in self.DEMAND_KINDS else None
+            if ph:
+                o.flags = list(o.flags) + [demand_mod.FLAGS[ph['phase']]]
+        by = result['by_key']
+        seen = {by[k].item_id for k in shown if k in by}
+        held = {i for counts in (self.world.inventory or {}).values() for i in counts}
+        watch = {int(x) for x in settings.get('watchlist') or []}
+        events = demand_mod.turn_events(self._phases_prev, phases, watch, held, seen, self.name, int(time.time()))
+        self._phases_prev = {i: p['phase'] for i, p in phases.items()}
+        return events
 
     def demand(self, qs=None) -> dict:
         """Demand trends (strategy item 9): items selling more, or less, than 2-4 weeks ago against the typical item.
-        ?dir=up|down&filter=all|yours|way&offset=&limit=."""
+        Also peak and fade (strategy item 5): ?dir=peak lists items past their peak.
+        ?dir=up|down|peak&filter=all|yours|way&offset=&limit=."""
         qs = qs or {}
         arg = lambda k, d: (qs.get(k) or [d])[0] or d
-        days_of, ctx = self._demand_data()
-        if self._demand_rows is None:
-            res = self.result
+        days_of, ctx, _ = self._demand_data()
+        res = self.result
+        built = getattr(self, '_demand_rows_for', None)
+        if not built or built[0] != self._demand_key or built[1] is not res:
             if getattr(self, '_markets_for', None) is not res or res is None:
                 self._markets_rows, self._markets_for = self._build_markets(), res
             gd = self.world.gamedata
             self._demand_rows = demand_mod.build(days_of, ctx, gd.items if gd else {},
                                                  {r['item_id']: r for r in self._markets_rows})
+            self._demand_rows_for = (self._demand_key, res)
         out = demand_mod.page(self._demand_rows, arg('dir', 'up'), arg('filter', 'all'),
                               max(0, int(arg('offset', '0'))), min(500, max(1, int(arg('limit', '25')))))
-        out['context'] = ctx
         out['settings'] = {'rise': demand_mod.RISE, 'min_sold': demand_mod.MIN_SOLD, 'min_days': demand_mod.MIN_DAYS,
-                           'price_move': demand_mod.PRICE_MOVE}
+                           'price_move': demand_mod.PRICE_MOVE, 'peak_min': demand_mod.PEAK_MIN,
+                           'peak_days': demand_mod.PEAK_DAYS, 'near_peak': demand_mod.NEAR_PEAK,
+                           'faded': demand_mod.FADED, 'still_rising': demand_mod.STILL_RISING,
+                           'turn_days': demand_mod.TURN_DAYS}
+        out['context'] = {k: v for k, v in (ctx or {}).items() if k not in ('ends', 'index')} if ctx else None
         return out
 
     def purse(self) -> dict:
@@ -697,6 +732,7 @@ class App:
         r = self.result or {'best_use': {}}
         eng = Engine(w, self.effective_settings()[0])
         valuer = eng.valuer(r.get('best_use') or {})
+        phases = self._demand_data()[2]
         out = []
         for char, counts in w.inventory.items():
             rows, total = [], 0
@@ -719,7 +755,8 @@ class App:
                 total += worth
                 rows.append({'item_id': iid, 'name': it.name, 'quality': it.quality, 'count': n, 'action': action,
                              'unit_value': int(worth / n) if n else v.value, 'total': worth,
-                             'flags': list(q.flags if q and v.channel == 'AH' else ()) + list(v.flags)})
+                             'flags': list(q.flags if q and v.channel == 'AH' else ()) + list(v.flags)
+                             + ([demand_mod.FLAGS[phases[iid]['phase']]] if iid in phases else [])})
             rows.sort(key=lambda x: -x['total'])
             out.append({'character': char, 'total': total, 'items': rows})
         return out

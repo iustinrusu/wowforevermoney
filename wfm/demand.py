@@ -15,6 +15,23 @@ How it is read (checked on the real history, 2026-12-10):
   shorter), plus the last 7 days against the 7 before, which shows whether a rise is still going or has turned.
 - The region's average sale price beside it gives the likely reason: more sold at a higher price is more demand;
   more sold at a lower price is more supply. TSM's sale price is a long average, so it moves slowly.
+
+Peak and fade (strategy item 5): goods rise when players reach the levels that use them and fade once they move on
+(in Classic, pre-raid gear rose as players reached 60 and fell once raid gear replaced it; in Forever's history the
+levelling wave shows it already: Bolt of Mageweave, Iron Bar and Large Glimmering Shard peaked in late November).
+`phase` reads an item's weekly sales (a week's median ending at each day of history) in today's market terms (each
+week divided by how the typical item then compared with now) and finds its peak:
+- rising: near its peak (at least NEAR_PEAK of it) and the last week sold at least STILL_RISING times the week
+  before (against the typical item): sell into it;
+- at its peak: near its peak, no longer climbing fast: sell what you make, don't build up stock;
+- turning down: between FADED and NEAR_PEAK of its peak: stop stocking, sell what you hold;
+- faded: under FADED of its peak.
+Each weekly point needs PEAK_DAYS days with data, and a turn needs the peak week to end at least TURN_DAYS before the
+last (so the two share 3 days at most): on the real history, two-day weeks and a peak the day before made turns that
+were noise. A week's median keeps a peak's date for about 3 days after sales drop, so a turn shows about a week after
+it starts.
+Only items that rose to their peak (at least RISE times their low before it) and sold at least PEAK_MIN a day at it
+get a phase: smaller counts are too noisy, and an item that only ever fell is "selling less", not a peak.
 """
 from __future__ import annotations
 
@@ -31,6 +48,21 @@ MIN_TYPICAL = 20                 # items needed to say how the typical item chan
 RISE = 1.5
 FALL = 1 / RISE
 PRICE_MOVE = 0.10                # the sale price moved: 10% or more
+PEAK_MIN = 20                    # sold a day at the peak: below it a peak or a fade is noise
+PEAK_DAYS = 3                    # days with data a week needs for a peak (two-day weeks made false peaks)
+TURN_DAYS = 4                    # a turn down needs the peak 4+ days back: the two weeks then share 3 days at most
+SPAN_DAYS = 14                   # the weekly points must span two weeks
+STILL_RISING = 1.2               # the last week against the week before, against the typical item
+NEAR_PEAK = 0.8                  # at least 80% of the peak: still at it
+FADED = 0.6                      # under 60% of the peak: faded; between: turning down
+PHASES = {
+    'rising': ('Rising', 'Sales are near their high and still climbing week on week: sell into it.'),
+    'at_peak': ('At its peak', 'Sales rose and are near their high, but no longer climbing fast: sell what you make, '
+                               "don't build up stock."),
+    'turning': ('Turning down', 'Sales rose to a peak and have dropped from it: stop stocking up, sell what you hold.'),
+    'faded': ('Faded', 'Sales rose to a peak and have fallen well below it: sell what you hold, and make only what '
+                       'sells within a day or two.'),
+}
 
 READINGS = {
     ('up', 'up'): ('more_demand', 'Selling more, at a higher price: more people want it.'),
@@ -97,8 +129,71 @@ def context(days_of: dict[int, dict], today: int | None = None) -> dict | None:
     if today is None:
         return None
     then = choose_then(days_of, today)
+    ends = sorted({d for days in days_of.values() for d in days if d <= today})
+    busy = {i: weekly(days, ends) for i, days in days_of.items()
+            if days and max(v[0] for v in days.values()) >= MIN_SOLD}
     return {'today': today, 'then': then, 'typical_then': typical(days_of, today, then),
-            'typical_prev': typical(days_of, today, PREV)}
+            'typical_prev': typical(days_of, today, PREV), 'ends': ends, 'index': market_index(busy, today)}
+
+
+def weekly(days: dict[int, tuple], ends: list[int], need: int = PEAK_DAYS) -> dict[int, float]:
+    """The median sold a day over the 7 days ending at each day of `ends`, where at least `need` of them have data."""
+    got = sorted(days.items())
+    out = {}
+    for end in ends:
+        vals = [v[0] for d, v in got if end - 7 < d <= end]
+        if len(vals) >= need:
+            out[end] = statistics.median(vals)
+    return out
+
+
+def market_index(weeklies: dict[int, dict], today: int) -> dict[int, float]:
+    """How the typical item's week at each day compares with its last week: the median ratio over items selling at
+    least MIN_SOLD a day in one of the two (1.0 at the last day; 0.7 = the region sold 30% less then). 1.0 where
+    fewer than MIN_TYPICAL items can tell."""
+    ratios: dict[int, list] = {}
+    for w in weeklies.values():
+        now = w.get(today)
+        if not now:
+            continue
+        for e, v in w.items():
+            if max(v, now) >= MIN_SOLD:
+                ratios.setdefault(e, []).append(v / now)
+    return {e: statistics.median(r) if len(r) >= MIN_TYPICAL else 1.0 for e, r in ratios.items()}
+
+
+def phase(days: dict[int, tuple], ctx: dict | None, c: dict | None = None) -> dict | None:
+    """Where an item is in a rise and fade (see the module's notes): its phase (None when it never rose to a peak,
+    sells too few, or the history is too short), its peak and low, and how far it is below the peak."""
+    if not ctx or not ctx.get('ends'):
+        return None
+    today = ctx['today']
+    w = weekly(days, ctx['ends'])
+    if today not in w or len(w) < 3 or today - min(w) < SPAN_DAYS:
+        return None
+    idx = ctx.get('index') or {}
+    a = {e: v / (idx.get(e) or 1.0) for e, v in w.items()}          # in today's market terms
+    pk = max(a, key=lambda e: (a[e], e))                              # the latest of equal highs
+    if w[pk] < PEAK_MIN or a[pk] <= 0:
+        return None
+    before = [e for e in a if e < pk]
+    low = min(before, key=lambda e: (a[e], e)) if before else None
+    rose = low is not None and a[pk] >= RISE * a[low]
+    off = a[today] / a[pk]
+    c = c if c is not None else compare(days, ctx)
+    prev = (c or {}).get('vs_prev') or {}
+    still = prev.get('from_nothing') or (prev.get('rel') or 0) >= STILL_RISING
+    if not rose:
+        name = None
+    elif off >= NEAR_PEAK:
+        name = 'rising' if still else 'at_peak'
+    elif today - pk < TURN_DAYS:            # a peak days old: too soon to call a turn (overlapping weeks)
+        name = 'at_peak'
+    else:
+        name = 'turning' if off >= FADED else 'faded'
+    return {'phase': name, 'label': PHASES[name][0] if name else '', 'text': PHASES[name][1] if name else '',
+            'peak_day': pk, 'peak_sold': w[pk], 'peak_now_terms': a[pk], 'low_day': low,
+            'low_sold': w[low] if low is not None else None, 'now_sold': w[today], 'off_peak': off - 1}
 
 
 def _trend(now: dict, before: dict | None, factor: float) -> dict | None:
@@ -147,14 +242,19 @@ def extra_gold(c: dict, factor: float) -> int:
     return int(price * (c['now']['sold'] - then * factor))
 
 
-def signal(c: dict | None, ctx: dict | None) -> dict:
-    """The Market tab's "Demand trend" signal for one item: +1 selling more, -1 selling less, 0 in step."""
+def signal(c: dict | None, ctx: dict | None, ph: dict | None = None) -> dict:
+    """The Market tab's "Demand trend" signal for one item: +1 selling more, -1 selling less, 0 in step; with its
+    peak-and-fade phase when it has one."""
     name = 'Demand trend'
     t = (c or {}).get('vs_then')
+    after = ''
+    if ph and ph.get('phase'):
+        after = (f". {ph['label']}: peak {_sold(ph['peak_sold'])} a day (week to {day_text(ph['peak_day'])}), "
+                 f"now {ph['off_peak']:+.0%} from it in today's market. {ph['text']}")
     if not t:
         return {'name': name, 'score': None,
                 'reading': 'not enough history yet: it needs a week of region sales now and one 2-4 weeks earlier, '
-                           f'with at least {MIN_SOLD} sold a day in one of them'}
+                           f'with at least {MIN_SOLD} sold a day in one of them' + after}
     typ = ctx['typical_then']
     now = f"{_sold(c['now']['sold'])} ({week_text(c['now'])})"
     if t['from_nothing']:
@@ -162,7 +262,7 @@ def signal(c: dict | None, ctx: dict | None) -> dict:
     else:
         what = (f"sold a day in the region, the median of each week: {_sold(c['then']['sold'])} "
                 f"({week_text(c['then'])}) → {now}, {t['change']:+.0%}; the typical item {typ['factor'] - 1:+.0%}")
-    return {'name': name, 'score': {'up': 1, 'down': -1}.get(t['trend'], 0), 'reading': what}
+    return {'name': name, 'score': {'up': 1, 'down': -1}.get(t['trend'], 0), 'reading': what + after}
 
 
 def _sold(v: float) -> str:
@@ -187,27 +287,70 @@ def build(days_of: dict[int, dict], ctx: dict | None, items: dict, markets_rows:
     out = []
     for iid, days in days_of.items():
         c = compare(days, ctx)
-        if not c or not c['vs_then']:
+        if not c:
+            continue
+        ph = phase(days, ctx, c)
+        if not c['vs_then'] and not (ph and ph['phase']):
             continue
         it = items.get(iid)
         m = markets_rows.get(iid) or {}
+        price = c['now']['price'] or (c['then'] or {}).get('price') or 0
         out.append({'item_id': iid, 'name': it.name if it else str(iid), 'quality': it.quality if it else 1,
-                    'category': it.category if it else '', **c, 'trend': c['vs_then']['trend'],
-                    'extra': extra_gold(c, factor), 'ways': m.get('ways', []), 'yours': bool(m.get('yours')),
-                    'sources': m.get('sources', [])})
+                    'category': it.category if it else '', **c,
+                    'trend': c['vs_then']['trend'] if c['vs_then'] else None,
+                    'extra': extra_gold(c, factor) if c['vs_then'] else 0,
+                    'phase': ph if ph and ph['phase'] else None,
+                    'peak_lost': int(price * (ph['peak_now_terms'] - ph['now_sold'])) if ph and ph['phase'] else 0,
+                    'ways': m.get('ways', []), 'yours': bool(m.get('yours')), 'sources': m.get('sources', [])})
+    return out
+
+
+def phases(days_of: dict[int, dict], ctx: dict | None) -> dict[int, dict]:
+    """{item: its phase} for every item that has one (crafts, flips and your bags show it)."""
+    out = {}
+    for iid, days in days_of.items():
+        ph = phase(days, ctx)
+        if ph and ph['phase']:
+            out[iid] = ph
     return out
 
 
 FILTERS = {'all': lambda r: True, 'yours': lambda r: r['yours'], 'way': lambda r: bool(r['ways'])}
+PAST_PEAK = ('turning', 'faded')
+FLAGS = {'rising': 'demand_rising', 'at_peak': 'demand_peak', 'turning': 'demand_turning', 'faded': 'demand_faded'}
+
+
+def turn_events(prev: dict[int, str] | None, phases: dict[int, dict], watch: set, held: set, shown: set, names,
+                now: int) -> list[dict]:
+    """An alert for each item you watch, hold or see in Top picks and the plan whose sales just turned down past
+    their peak (it was not past it at the last price update). None on the first run (nothing to compare with)."""
+    if prev is None:
+        return []
+    out = []
+    for iid, ph in phases.items():
+        if ph['phase'] in PAST_PEAK and prev.get(iid) not in PAST_PEAK and iid in (watch | held | shown):
+            out.append({'ts': now, 'type': 'demand_turn', 'key': f'demand:{iid}', 'item_id': iid,
+                        'text': f"{names(iid)}: sales {'turned down' if ph['phase'] == 'turning' else 'faded'}, "
+                                f"{-ph['off_peak']:.0%} below their peak of {_sold(ph['peak_sold'])} a day (week to "
+                                f"{day_text(ph['peak_day'])}). {ph['text']}",
+                        'important': iid in watch or iid in held})
+    return out
+LISTS = {
+    'up': (lambda r: r['trend'] == 'up', lambda r: -r['extra']),
+    'down': (lambda r: r['trend'] == 'down', lambda r: r['extra']),
+    'peak': (lambda r: (r['phase'] or {}).get('phase') in PAST_PEAK, lambda r: -r['peak_lost']),
+}
 
 
 def page(rows: list[dict], direction: str = 'up', filt: str = 'all', offset: int = 0, limit: int = 25) -> dict:
-    """Selling more (most gold a day gained first) or selling less (most lost first), filtered, one page."""
-    up = direction != 'down'
-    chosen = [r for r in rows if r['trend'] == ('up' if up else 'down') and FILTERS.get(filt, FILTERS['all'])(r)]
-    chosen.sort(key=lambda r: -r['extra'] if up else r['extra'])
+    """Selling more (most gold a day gained first), selling less (most lost first) or past their peak (most gold a
+    day lost since the peak first), filtered, one page."""
+    keep, order = LISTS.get(direction, LISTS['up'])
+    chosen = [r for r in rows if keep(r) and FILTERS.get(filt, FILTERS['all'])(r)]
+    chosen.sort(key=order)
     for n, r in enumerate(chosen):
         r['rank'] = n + 1
-    return {'rows': chosen[offset:offset + limit], 'total': len(chosen), 'up': sum(1 for r in rows if r['trend'] == 'up'),
-            'down': sum(1 for r in rows if r['trend'] == 'down'),
-            'steady': sum(1 for r in rows if r['trend'] == 'steady'), 'compared': len(rows)}
+    trend = [r['trend'] for r in rows]
+    return {'rows': chosen[offset:offset + limit], 'total': len(chosen), 'up': trend.count('up'),
+            'down': trend.count('down'), 'steady': trend.count('steady'), 'compared': len(rows) - trend.count(None),
+            'peak': sum(1 for r in rows if LISTS['peak'][0](r))}

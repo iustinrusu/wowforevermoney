@@ -24,6 +24,24 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-10 Peak and fade (strategy item 5; the user: "Yes, peak-and-fade").** `demand.phase`. Each item's weekly
+  sales (a week's median ending at each day of history, 3+ days of data) in today's market terms (divided by a market
+  index: the typical item's week then against its last week), then its peak. Rising: at least 80% of the peak and the
+  last week at least 1.2 times the week before against the typical item; at its peak: near it, not climbing fast;
+  turning down: 60-80% of it, the peak week ending 4+ days before the last; faded: under 60%. Only items that rose to
+  the peak (1.5 times their low before it) and sold 20+ a day at it. Why: the plan's "sell into the peak, stop stocking
+  when it turns" needs a turn, which the 3-4-week comparison can't see (an item up over the month can already be
+  falling). Data-driven for every item, not a curated list: Forever's own history already shows the levelling wave
+  (mid-level cloth, bars, shards peaked in late November). The curated Classic pre-raid gear list (Devilsaur set and
+  so on, "rises at 60, fades with raid gear") goes to the phase tracker (item 4), which names it. Two guards came from
+  the real history: two-day weeks made false peaks (now 3 days), and a peak the day before made false turns (now 4
+  days back; a week's median keeps a peak's date about 3 days after sales drop, so a turn shows about a week after it
+  starts). Shown: Market tab "Demand trends", "Past their peak" (by gold a day lost since the peak); a phase marker on
+  each item there and on Investments; flags `demand_rising`, `demand_peak`, `demand_turning`, `demand_faded` on craft,
+  vendor flip, cheap relist and material rows and in My bags (information only: ranking and Top picks unchanged); an
+  alert (Changes tab, a desktop toast for items you watch or hold) when an item you watch, hold or see in Top picks or
+  the plan turns down. Not kept across app restarts: the first recalculation after a start only records the phases.
+
 - **2026-12-10 Demand trends (strategy item 9; the user chose "Strategy features"; built first because the phase
   tracker (4) and peak-and-fade items (5) build on it).** `wfm/demand.py`. An item's region sold a day (TSM) over the
   last 7 days of history against the week 3-4 weeks earlier (2-3 when the history is shorter), each week the median
@@ -1402,6 +1420,20 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (seventh part) Peak and fade, strategy item 5 (Decisions). `wfm/demand.py`: `weekly`,
+  `market_index`, `phase`, `phases`, `turn_events`, `FLAGS`, `PHASES`, the "peak" list in `page` (`LISTS`),
+  `peak_lost`; `context` adds `ends` and `index`; `signal` adds the phase. `wfm/app.py`: `_demand_data` now read again
+  only after a new TSM scan (keyed on the latest scan and the starter history) and returns the phases;
+  `_mark_demand` in `recompute` (flags and alerts); My bags flags. `wfm/market.py` and `wfm/investments.py`: `phase`.
+  `web/app.js`: `phasePill`, the "Past their peak" table and its explanation, four flag labels; fixed the change hover
+  ("sold -43% less" -> "43% less"). Tests: 5 new in `tests/test_demand.py` (the four phases, a fresh peak, a growing
+  market, the list and alerts, row and bag flags); 628 pass. On the real history: 334 items rising, 166 at their
+  peak, 123 turning down, 128 faded; flags on 186 craft, 31 vendor flip and 154 material rows and 23 kinds of item in
+  your bags. Past their peak, first by gold a day lost: Silk Cloth (18,576 a day in the week to 25 Nov, 13,203 now,
+  -39%), Mystic Rugged Armor Kit (a craft you can do, -40%), Bolt of Mageweave (-33%), Large Glimmering Shard (faded,
+  -58%). Rising: Black Lotus, Mooncloth, Devilsaur Leather, Greater Fire Protection Potion. Checked in the browser pane
+  (app restarted on the new code): the list, the markers, flags in My bags; no console errors after the restart.
 
 - **2026-12-10** (sixth part) Demand trends, strategy item 9 (Decisions). New `wfm/demand.py` (`per_day`, `side`,
   `choose_then`, `typical`, `context`, `compare`, `extra_gold`, `signal`, `build`, `page`); `History.region_days`

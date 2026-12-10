@@ -158,6 +158,7 @@ def build(curated: dict, items: dict, recipes: list, prices: dict, series_of, wa
             'vs_market': (p['minBuyout'] / market - 1) if p.get('minBuyout') and p.get('numAuctions') and market else None,
             'vendor_sell': it.sell_price, 'downside': downside(buy.value if buy else None, it.sell_price),
             'trend': tr, 'demand': demand.compare(demand.per_day(series), demand_ctx),
+            'phase': demand.phase(demand.per_day(series), demand_ctx),
             'used_in_count': len(names), 'used_in': names[:12],
             'watching': iid in watch, 'flags': flags, 'long_term': long_term,
             'vs_long_term': (buy_v / long_term - 1) if buy_v and long_term else None,

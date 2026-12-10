@@ -97,12 +97,14 @@ def sentiment(sigs: list[dict]) -> dict:
 def build(iid: int, item, p: dict | None, series: list[dict], now: float, demand_ctx: dict | None = None) -> dict:
     sigs = signals(p, [s for s in series if not s.get('starter')] or series, now)
     # region sales are the same for every realm, so the starter history counts for the demand trend
-    dem = demand.compare(demand.per_day(series), demand_ctx)
+    days = demand.per_day(series)
+    dem = demand.compare(days, demand_ctx)
+    ph = demand.phase(days, demand_ctx, dem)
     if demand_ctx:
-        sigs.append(demand.signal(dem, demand_ctx))
+        sigs.append(demand.signal(dem, demand_ctx, ph))
     return {'id': iid, 'name': item.name if item else f'Item {iid}', 'quality': item.quality if item else 1,
             'vendor_sell': item.sell_price if item else 0, 'prices': p or {}, 'series': series,
             'trend_24h': trend(_window(series, now - DAY)), 'trend_7d': trend(_window(series, now - 7 * DAY)),
             'trend_all': trend(series), 'signals': sigs, 'sentiment': sentiment(sigs),
-            'liquidity': liquidity(p), 'generated_at': int(now), 'demand': dem,
+            'liquidity': liquidity(p), 'generated_at': int(now), 'demand': dem, 'phase': ph,
             'starter_until': max((s['ts'] for s in series if s.get('starter')), default=None)}
