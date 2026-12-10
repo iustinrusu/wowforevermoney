@@ -95,6 +95,7 @@ class World:
         self.gatherlite: dict = {}           # GatherLite node positions per object and zone (gatherlite.py)
         self.inventory: dict = {}
         self.hotfix_info: dict = {}
+        self.recipe_hotfix_info: dict = {}                 # the server's recipe materials (_load_recipe_hotfixes)
         self.patch_changes: dict[int, set[str]] = {}   # item fields this build's patch changed (gamedata.patch_changes)
         self.patch_from: str | None = None             # the build they are compared with
         self.profile: dict = {'characters': {}, 'active': None, 'activity': {}}
@@ -352,8 +353,18 @@ class World:
             return '', 0
         return client.rsplit('.', 1)[-1], int(gd.downloaded or 0)
 
+    @staticmethod
+    def _layouts(folder: Path, table: str) -> tuple[Path, list[Path]]:
+        """This build's layout file for a hotfix table, and the ones to try before inferring: earlier builds' (newest
+        first), then the seed in the repository."""
+        name = f'{table.lower()}_hotfix_layout.json'
+        earlier = sorted((f for f in folder.parent.glob(f'*/{name}') if f.parent != folder),
+                         key=lambda f: [int(x) if x.isdigit() else 0 for x in f.parent.name.split('.')], reverse=True)
+        return folder / name, [*earlier, hotfix.SEED_LAYOUTS[table]]
+
     def _load_hotfix(self):
-        """Overlay the server's item data from your client's hotfix cache (exact Forever data, see hotfix.py)."""
+        """Overlay the server's item data and recipe materials from your client's hotfix cache (exact Forever data,
+        see hotfix.py)."""
         st = self.status.setdefault('hotfix', SourceStatus('hotfix', "Server item data (your client's hotfix cache)"))
         p = self.paths.hotfix_cache()
         st.files = [str(p)] if p else []
@@ -361,17 +372,17 @@ class World:
             st.status = 'missing'
             st.note = ('No hotfix cache found (Cache/ADB/<locale>/DBCache.bin): items the client tables lack come '
                        'from Wowhead tooltips instead.')
+            self._load_recipe_hotfixes(None, None)
             return
         folder = gamedata.build_dir(self.gamedata.build)
         if not self.gamedata.build.endswith(str(hotfix.read_cache_build(p))):
             st.status = 'warn'
             st.note = 'The hotfix cache is from another client build; start the game once to refresh it.'
+            self._load_recipe_hotfixes(None, None)
             return
-        name = 'itemsparse_hotfix_layout.json'
-        earlier = sorted((f for f in folder.parent.glob(f'*/{name}') if f.parent != folder),
-                         key=lambda f: [int(x) if x.isdigit() else 0 for x in f.parent.name.split('.')], reverse=True)
-        h = hotfix.load_item_hotfixes(p, folder / 'ItemSparse.csv', folder / name,
-                                      earlier_layouts=[*earlier, hotfix.SEED_LAYOUT])
+        cache = hotfix.read_cache(p)
+        layout_file, tries = self._layouts(folder, 'ItemSparse')
+        h = hotfix.load_item_hotfixes(p, folder / 'ItemSparse.csv', layout_file, earlier_layouts=tries, cache=cache)
         counts = gamedata.apply_hotfixes(self.gamedata, h.rows)
         self.hotfix_info = {'added': counts['added'], 'updated': counts['updated'], 'agreement': h.agreement,
                             'field_agreement': h.field_agreement, 'fits': h.fits, 'layout_source': h.layout_source,
@@ -385,7 +396,63 @@ class World:
                    f'{h.agreement:.1%} of the items match in every field (the rest differ where the server changed '
                    f'them{": " + changed if changed else ""}). Record layout: {h.layout_source}. Fields not trusted: '
                    f'{", ".join(h.unreliable) or "none"}.')
+        self._load_recipe_hotfixes(p, cache)
         self.version += 1
+
+    def _load_recipe_hotfixes(self, p, cache):
+        """The server's recipe materials (SpellReagents) over the client tables' (2026-12-10: the 9 Dec hotfix changed
+        181 of the app's recipes, which build 71346's tables still list with their old materials). Its own row on Data
+        health, so a
+        failure here never stops the item data. Used only when the layout fits; otherwise the game files' materials
+        stay, and the row says so."""
+        st = self.status.setdefault('hotfix_recipes', SourceStatus(
+            'hotfix_recipes', "Server recipe materials (your client's hotfix cache)"))
+        st.files = [str(p)] if p else []
+        self.recipe_hotfix_info = {}
+        if not self.gamedata:
+            return
+        gamedata.apply_reagent_hotfixes(self.gamedata, {})          # back to the game files' materials
+        if cache is None:
+            st.status = 'missing' if not p else 'warn'
+            st.note = ('No hotfix cache for this client build: recipes use the materials in the game files, which miss '
+                       'what the server changed since (start the game once to refresh it).')
+            return
+        try:
+            folder = gamedata.build_dir(self.gamedata.build)
+            layout_file, tries = self._layouts(folder, 'SpellReagents')
+            h = hotfix.load_table_hotfixes('SpellReagents', p, folder / 'SpellReagents.csv', layout_file,
+                                           earlier_layouts=tries, cache=cache)
+        except Exception as e:
+            st.status = 'error'
+            st.note = (f'Could not read the recipe materials the server sent ({type(e).__name__}: {e}): recipes use the '
+                       f'materials in the game files, which may be out of date.')
+            self.log(f'Failed to load recipe hotfixes:\n{traceback.format_exc()}')
+            return
+        st.file_time, st.loaded_at, st.version = int(p.stat().st_mtime), int(time.time()), f'build {h.cache_build}'
+        if not h.rows:
+            st.status, st.note = 'ok', ('The server sent no recipe material changes for this build: recipes use the '
+                                        'materials in the game files.')
+            return
+        if not h.fits:
+            st.status = 'warn'
+            st.note = (f'The server sent materials for {len(h.rows):,} recipes, but their record layout does not check '
+                       f'out against the game files ({h.field_agreement:.1%} of fields read alike, 98% needed), so they '
+                       f'are not used: recipes use the materials in the game files, which may be out of date.')
+            return
+        counts = gamedata.apply_reagent_hotfixes(self.gamedata, h.rows)
+        n = len(counts['changed'])
+        self.recipe_hotfix_info = {'changed': [(rec.spell_id, old, new) for rec, old, new in counts['changed']],
+                                   'same': counts['same'], 'records': len(h.rows), 'not_recipes': counts['not_recipes'],
+                                   'field_agreement': h.field_agreement, 'layout_source': h.layout_source,
+                                   'unreliable': h.unreliable, 'fits': h.fits}
+        st.status = 'ok'
+        st.note = (f'{n:,} recipes are costed with the materials the Forever server sent your client, not the ones in '
+                   f'the game files (a server hotfix changes them without a new client build: on 9 Dec 2026 over 150 '
+                   f'recipes got cheaper). The server sent {len(h.rows):,} recipe records: {n:,} change a recipe the '
+                   f'app costs, {counts["same"]:,} match the game files, {counts["not_recipes"]:,} are for spells that '
+                   f'are not recipes here. Check: {h.field_agreement:.1%} of their fields read alike with the game '
+                   f'files (the amounts the server changed counted as alike when they sit where the game files have '
+                   f'a material). Record layout: {h.layout_source}.')
 
     def _load_classic(self):
         st = self.status.setdefault('classicdb', SourceStatus(

@@ -189,7 +189,7 @@ Checks GitHub for a newer Classic fishing dump, and downloads and extracts it if
 |---|---|---|
 | TSM `AppData.lua` (TSM desktop app) | realm and region prices, sale rates, sold/day | re-read when the TSM app writes it (about hourly) |
 | wago.tools game tables (DB2) | items, vendor prices, recipes, zones | downloaded for your exact client build; re-downloaded when WoW patches |
-| Your client's hotfix cache (`_forever_/Cache/ADB/enUS/DBCache.bin`) | exact Forever data for ~5,200 items the client tables don't ship, and ~1,500 server updates to items they do | re-read whenever the game updates the file |
+| Your client's hotfix cache (`_forever_/Cache/ADB/enUS/DBCache.bin`) | exact Forever data for ~5,200 items the client tables don't ship, ~1,500 server updates to items they do, and the materials the server changed in recipes (9 Dec 2026: 181 recipes got cheaper; the game files still list the old ones) | re-read whenever the game updates the file |
 | Your game client (ForeverMoneyBridge item checks) | the final word on sell price, quality, levels, stack size and binding for the items the app asks about | after you log in (or `/reload`), wait a minute, then `/reload` again |
 | QuestieDB addon | which NPCs sell, drop and contain each item, faction, location | re-read whenever the addon updates |
 | ForeverRecipes addon | the main recipe source: which recipes you can learn, skill and level each needs, trainer fees, where to learn them, rogue poisons | re-read whenever the addon updates |

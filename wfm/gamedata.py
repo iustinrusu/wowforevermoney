@@ -133,6 +133,7 @@ class Recipe:
     tool_charges: int = 0                # uses the tool has before it is gone (0 = unlimited)
     tools_needed: tuple = ()             # TotemCategory ids the recipe needs in your bags (SpellTotems)
     tool_items: tuple = ()               # specific items the recipe needs in your bags (SpellTotems)
+    client_reagents: list | None = None  # the game files' materials, when the server changed them (apply_reagent_hotfixes)
 
 
 @dataclass
@@ -146,6 +147,7 @@ class GameData:
     zone_continent: dict[int, int] = field(default_factory=dict)
     item_classes: dict[int, tuple[int, int]] = field(default_factory=dict)   # every item id -> (class, subclass)
     hotfix_items: int = 0          # items taken from the server's data (client hotfix cache)
+    hotfix_recipes: int = 0        # recipes whose materials come from the server's data (apply_reagent_hotfixes)
     downloaded: int = 0
     totem_categories: dict[int, tuple] = field(default_factory=dict)          # id -> (name, type, mask)
     # every other spell that makes an item, and why it is not a recipe here: (spell, name, product, count, reagents,
@@ -198,12 +200,7 @@ def load(build: str) -> GameData:
             triggered.add(_int(r.get('EffectTriggerSpell')))
     reagents: dict[int, list[tuple[int, int]]] = {}
     for r in _rows(folder, 'SpellReagents'):
-        mats = []
-        for i in range(8):
-            rid, cnt = _int(r.get(f'Reagent_{i}')), _int(r.get(f'ReagentCount_{i}'))
-            if rid and cnt:
-                mats.append((rid, cnt))
-        reagents[_int(r['SpellID'])] = mats
+        reagents[_int(r['SpellID'])] = reagent_list(r)
 
     cooldowns: dict[int, int] = {}
     if (folder / 'SpellCooldowns.csv').exists():          # older caches get it on the next start
@@ -393,6 +390,53 @@ def can_auction(item) -> bool:
     Diamond 42 a day at 6g 65s, Vulture Gizzard 73 at 2g 28s, Encrypted Twilight Text 140 at 40s; the app had counted
     every quest-type item as unsellable)."""
     return not (item and item.bonding in BOUND)
+
+
+def reagent_list(r: dict) -> list[tuple[int, int]]:
+    """A SpellReagents row's materials: (item, count) for each slot with both (an amount of 0 means none: the server
+    removes a material that way, and the client table has 120 such slots)."""
+    mats = []
+    for i in range(8):
+        rid, cnt = _int(r.get(f'Reagent_{i}')), _int(r.get(f'ReagentCount_{i}'))
+        if rid and cnt:
+            mats.append((rid, cnt))
+    return mats
+
+
+def material_changes(old: list[tuple[int, int]], new: list[tuple[int, int]]) -> list[tuple[int, int, int]]:
+    """What changed between two material lists: (item, count before, count now), 0 for none; in the order they're
+    listed (the old list first, then materials only the new one has)."""
+    a, b = {}, {}
+    for m, n in old:
+        a[m] = a.get(m, 0) + n
+    for m, n in new:
+        b[m] = b.get(m, 0) + n
+    return [(m, a.get(m, 0), b.get(m, 0)) for m in [*a, *(x for x in b if x not in a)] if a.get(m, 0) != b.get(m, 0)]
+
+
+def apply_reagent_hotfixes(gd: GameData, rows: dict[int, dict]) -> dict:
+    """Overlay the server's recipe materials (SpellReagents in your client's hotfix cache, see hotfix.py) on the
+    recipes: the server changes them without a new client build (9 Dec 2026: over 150 recipes got cheaper, and the
+    client tables of build 71346 still list the old materials). rows: record id -> decoded columns, SpellID among them.
+    Starts from the game files' materials each time, so a reload of a changed cache never stacks. Returns counts and
+    the changed recipes: [(recipe, game files' materials, the server's)]."""
+    by_spell = {_int(r.get('SpellID')): reagent_list(r) for r in rows.values() if _int(r.get('SpellID'))}
+    changed, same = [], 0
+    for rec in gd.recipes:
+        if rec.client_reagents is not None:
+            rec.reagents, rec.client_reagents = rec.client_reagents, None
+        new = by_spell.get(rec.spell_id)
+        if new is None:
+            continue
+        if sorted(new) == sorted(rec.reagents):
+            same += 1
+            continue
+        rec.client_reagents, rec.reagents = rec.reagents, new
+        changed.append((rec, rec.client_reagents, new))
+    gd.hotfix_recipes = len(changed)
+    known = {rec.spell_id for rec in gd.recipes}
+    return {'changed': changed, 'same': same, 'spells': len(by_spell),
+            'not_recipes': sum(1 for sp in by_spell if sp not in known)}
 
 
 def apply_hotfixes(gd: GameData, rows: dict[int, dict]) -> dict:

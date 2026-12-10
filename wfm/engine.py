@@ -993,6 +993,11 @@ class Engine:
             flags.append('limited_mat')
         if any('event_vendor' in m['flags'] for m in mats):
             flags.append('event_vendor')      # an ingredient is only sold during events
+        server_mats = None
+        if getattr(r, 'client_reagents', None) is not None:     # the server changed what it takes (hotfix cache)
+            flags.append('server_mats')
+            server_mats = [{'item_id': m, 'name': self.name(m), 'before': a, 'now': b}
+                           for m, a, b in gamedata.material_changes(r.client_reagents, r.reagents)]
         if self.affordable(cost) < 1:
             flags.append('cant_afford')
         level_req = (getattr(self.su, 'level_required', None) or {}).get(r.spell_id, 0)
@@ -1058,7 +1063,7 @@ class Engine:
                              'charges': getattr(r, 'tool_charges', 0)} if tool else None,
                     'tools': tools, 'use_item': use_item or None, 'level_required': level_req or None,
                     'disenchant': de if variant == 'disenchant' else None,
-                    'mats': mats, 'revenue': revenue,
+                    'mats': mats, 'revenue': revenue, 'server_mats': server_mats,
                     'sell_channel': channel, 'sell_source': q.source if q else 'vendor',
                     'sell_price': q.value if (q and channel == 'AH') else None,
                     'product_count': r.product_count, 'skill_required': req, 'skill_exact': exact,

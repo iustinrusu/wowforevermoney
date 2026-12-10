@@ -24,6 +24,33 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-10 Recipes are costed with the materials the server sent your client (its hotfix cache), not the game
+  files' (Claude's call, under the brief "check whether the app costs Forever recipes with the materials a 9 Dec hotfix
+  changed, and fix it if not").** The server changes recipe materials without a new client build; the 9 Dec hotfix
+  changed 181 of the app's recipes, and the client tables (and wago.tools) still list the old ones. Now
+  (`hotfix.load_table_hotfixes('SpellReagents')`, `gamedata.apply_reagent_hotfixes`, `World._load_recipe_hotfixes`):
+  the records are decoded with a layout checked by fit, like the item records. The order is this build's saved layout,
+  then earlier builds', then the seed `wfm/hotfix_layout_spellreagents.json`, and inference (step-limited) only then.
+  A recipe the server changed keeps the game files' list beside the server's (`Recipe.client_reagents`), so a reload
+  starts clean. The server's materials are used only when the layout fits; otherwise the game files' stay and Data
+  health says so.
+  - The check judges amounts by where they sit (`hotfix.TUNED`, `_agrees`): 0 where the game files have no material,
+    a whole number from 0 to 1,000 where they have one. The reason: the server changed an amount in 191 of 201
+    records, so the item check (98% of fields equal) rejected the right layout (94.1%). The rule accepts it at 99.9%
+    and still rejects a wrong layout of the same length (93.4%). Two 2-byte amounts read as one 4-byte number give
+    65,536 or more, and a 4-byte float read gives a fraction.
+  - Inference follows two rules of the format: every element of an array has its first element's width, and every
+    column takes at least one byte. Without them, the 16 always-zero columns at the end ran it past its step limit.
+  - Shown as: a Crafting row flag "materials from the server", with a line under Ingredients (old -> new). Data health
+    has a source row "Server recipe materials" and a check "Recipe materials the server changed", which lists them
+    biggest cost cut first and compares with ForeverRecipes as a second source. The ForeverRecipes and SkillUpForever
+    comparisons count a difference that matches the game files' old list apart ("from before the server changed
+    them").
+  - Server-changed rows can reach Top picks: it is Forever's own data, newer than the game files, and ForeverRecipes
+    confirms all 181.
+  - Not done: the 11 records for spells that aren't recipes here (`other_creates` keeps the game files' list), and
+    the cache's SpellEffect records (what a recipe makes and how many: 1,558 valid records) are not checked yet.
+
 - **2026-12-09 A check your client made before a patch loses only what the patch changed, and is checked again (the
   user: "Yes, fix it here").** Before: an in-game check beat every other source and counted as fresh for 7 days, so
   after build 71346 cut Undeath Engine's vendor price to 50s, the app kept the 2g 50s your client saw on 7 Dec. Now
@@ -900,6 +927,27 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-10 Recipe materials the Forever server changed (Icy Veins, 9 Dec 2026: "Over 150 Crafting Recipes Just Got
+  Cheaper in WoW Forever"):
+  - Your client's hotfix cache (DBCache.bin of build 71346, written 9 Dec 10:36) has 201 SpellReagents records (table
+    hash 0xAB66C99F, the SStrHash of the name; 76 bytes each, all valid). 191 differ from the client table: the app's
+    `SpellReagents.csv` and wago.tools' (fetched 10 Dec, the same bytes with or without `&hotfixes=true`: wago's CSV
+    doesn't serve hotfixed rows).
+  - Record layout: SpellID int32, Reagent_0..7 int32, ReagentCount_0..7 int16, ReagentReCraftCount_0..7 int16,
+    ReagentSource_0..7 int8 (`wfm/hotfix_layout_spellreagents.json`). No record ID inside the record.
+  - The three Icy Veins examples are there: Bottomless Reagent Bag Mooncloth 12 -> 4; Dreamstaff Small Radiant Shard
+    4 -> 2 and Magenta Dye 4 -> 2; Unsanctified Grenade 2 Enchanted Thorium Bar -> 1 Thorium Bar.
+  - The server removes a material by setting its amount to 0 and keeping the item id (30 records, e.g. Greater
+    Astral Essence). The client table has 120 such slots too; amounts there go up to 120.
+  - In the app: 181 of its recipes change, 9 are sent unchanged, 11 records are for spells that aren't recipes here.
+    180 of the 181 cost less at 10 Dec prices; Bottomless Reagent Bag is 412g cheaper.
+  - ForeverRecipes 2.11.5 (installed 9 Dec 19:09, header still "client build 70938") lists exactly the server's
+    materials for all 181. So the Data health check "Recipe ingredients agree with ForeverRecipes" warned that 181
+    differ from the evening of 9 Dec until this fix. It shows 0 now.
+  - The newer cache the game writes while running (`DBCache.bin<pid>.tmp`) can't be read until the game closes.
+  - ItemSparse inference fails on this cache with both the old code and the new code (over 1,130 steps), even without
+    the 105 records whose RequiredLevel changed. The seed layout is what works there.
+
 - 2026-12-10 AH deposit and cut on Forever (checklist B3, `docs/plans/uncounted-costs.md`):
   - Forever's client table AuctionHouse (wago.tools, build 1.60.1.71346): faction auction houses have DepositRate 5
     and ConsignmentRate 5. The 5% consignment is the AH cut the app uses (setting `ah_cut` 0.05), now confirmed by
@@ -922,7 +970,8 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
   Lich's Index Finger 273125, Golem Heart 273127, Maker's Spark 273128, Essence of Anarchy 273129, Undeath Engine
   273130, Bottled Screams 273131. Five now bind when picked up (272000 Golden Statue, 272001 Gold Ring, 272014 Silver
   Necklace, 272015 Huge Quartz Gem, 272016 Gold Nugget); Black Dragonflight Molt 10575 gets flag 2048. SpellEffect: 360
-  lines differ; SpellReagents none (no recipe changes); SkillLineAbility 2 lines. The server's data (hotfix cache)
+  lines differ; SpellReagents none (in the client tables; the server's changes are in the hotfix cache, see 2026-12-10
+  "Recipe materials"); SkillLineAbility 2 lines. The server's data (hotfix cache)
   raises RequiredLevel on 105 Craftsman's Writs (264056-...) from 10 to 20 (60) or 35 (45). The app's Undeath Engine
   still said 2g 50s: an in-game check from 7 Dec (before the patch) outranked the server's newer 50s until the addon
   checked it again (it skipped items checked in the last 7 days). Fixed the same day (Decisions): 50s now. The
@@ -1261,6 +1310,29 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (second part) Recipe materials from the server (Decisions, Verified facts). Changes:
+  - `wfm/hotfix.py`: `TABLE_HASH['SpellReagents']`, `SEED_LAYOUTS`, `TUNED`, `AMOUNT_MAX`, `_agrees`, `_array`.
+    `load_table_hotfixes(table, ..., cache=)` (`load_item_hotfixes` calls it; `HotfixItems` is now `HotfixTable`).
+    `infer_layout(tuned=)` gets the array-width and one-byte-a-column rules. `fit` and `field_reliability` take
+    `tuned`.
+  - New seed file `wfm/hotfix_layout_spellreagents.json`.
+  - `wfm/gamedata.py`: `reagent_list`, `material_changes`, `apply_reagent_hotfixes`, `Recipe.client_reagents`,
+    `GameData.hotfix_recipes`.
+  - `wfm/world.py`: `_layouts`, `_load_recipe_hotfixes` (its own status `hotfix_recipes`). The cache is read once for
+    both tables.
+  - `wfm/engine.py`: flag `server_mats`, detail `server_mats`.
+  - `wfm/audit.py`: `recipe_hotfix_check`, `change_text`; the ForeverRecipes and SkillUpForever recipe comparisons
+    set apart differences from before the server change.
+  - `web/app.js`: the flag's text and the Ingredients line.
+  - Tests: `tests/test_recipe_hotfix.py` (17: inference despite changed amounts, the amount rule, a wrong layout
+    rejected, the seed, overlay and reload, craft row, Data health, World loader with a cache that doesn't check out).
+    Full suite: 611 tests pass (the working tree also held another session's work in progress).
+  - Checked in the browser pane on a read-only copy of the app (port 8799, no writes; the running app kept its lock):
+    Unsanctified Grenade's row shows 1 Thorium Bar with the line under Ingredients, Data health shows both rows, and
+    the console has no errors.
+  - Download: wago.tools `SpellReagents` CSV for build 1.60.1.71346, twice (with and without `&hotfixes=true`),
+    291,445 bytes each, into the session's scratch folder only (to compare; not kept).
 
 - **2026-12-10** Checklist B3, the costs the profits don't count, as a proposal (`docs/plans/uncounted-costs.md`).
   Nothing is built: the method is the user's call. Facts found are under Verified facts. Worked out on the real data

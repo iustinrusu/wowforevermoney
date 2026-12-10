@@ -5,7 +5,7 @@ Run on every recompute (shown on the Data health page) and from the command line
 """
 from __future__ import annotations
 
-from . import coverage, everloot, foreverrecipes, gatherlite, interactions, tsmdestroy, wowhead_items
+from . import coverage, everloot, foreverrecipes, gamedata, gatherlite, interactions, tsmdestroy, wowhead_items
 from .engine import PROFESSIONS
 
 
@@ -22,6 +22,47 @@ def material_coverage(world) -> dict:
                           pages=wowhead_items.page_kinds(read), node_items=wowhead_items.covered_by_objects(read),
                           unlooted=wowhead_items.no_sources(read),
                           fish_hint=coverage.fish_items(getattr(world, 'classic_fishing', None)))
+
+
+def change_text(engine, changes) -> str:
+    """'Small Radiant Shard 4 → 2, Enchanted Thorium Bar 2 → none' (gamedata.material_changes)."""
+    return ', '.join(f'{engine.name(m)} {a or "none"} → {b or "none"}' for m, a, b in changes)
+
+
+def recipe_hotfix_check(world, engine) -> dict | None:
+    """The recipes the Forever server changed (SpellReagents in your client's hotfix cache, 2026-12-10): the app costs
+    them with the server's materials. Listed with what changed, the biggest cost cut at today's prices first."""
+    from .pricing import fmt_money
+    st = (getattr(world, 'status', None) or {}).get('hotfix_recipes')
+    if st is None:
+        return None
+    info = getattr(world, 'recipe_hotfix_info', None) or {}
+    changed = info.get('changed') or []
+    if not changed:
+        return _check('Recipe materials the server changed', 'warn' if st.status in ('warn', 'error') else 'pass',
+                      st.note)
+    names = {r.spell_id: r.name for r in world.gamedata.recipes}
+    unit = lambda m: (lambda q: q.value if q else 0)(engine.cheapest(m))
+    rows = []
+    for spell, old, new in changed:
+        saved = sum(n * unit(m) for m, n in old) - sum(n * unit(m) for m, n in new)
+        rows.append((saved, f'{names.get(spell) or spell}: {change_text(engine, gamedata.material_changes(old, new))}'
+                            + (f' (costs {fmt_money(abs(saved))} {"less" if saved > 0 else "more"} at today\'s prices)'
+                               if saved else '')))
+    rows.sort(key=lambda t: -t[0])
+    cheaper = sum(1 for saved, _ in rows if saved > 0)
+    # a second source: ForeverRecipes reads recipes in game (2.11.5, 9 Dec: the server's materials for all 181)
+    fr = getattr(world, 'forever_recipes', None)
+    theirs = [sorted(fr.recipes[sp]['reagents']) == sorted(new) for sp, _, new in changed
+              if fr and sp in fr.recipes] if fr else []
+    other = theirs.count(False)
+    second = (f' ForeverRecipes, a second source, lists the same materials for {theirs.count(True):,} of them'
+              + (f' and others for {other:,} (see "Recipe ingredients agree with ForeverRecipes")' if other else '')
+              + '.' if theirs else ' ForeverRecipes has none of them, so nothing confirms them yet.' if fr else '')
+    return _check('Recipe materials the server changed', 'warn' if other else 'pass',
+                  f'{len(changed):,} recipes are costed with the materials the Forever server sent your client (its '
+                  f'hotfix cache); the game files still list the old ones. {cheaper:,} of them cost less at today\'s '
+                  f'prices.{second} Biggest cost cut first.', [t for _, t in rows])
 
 
 DE_AGREE = 0.25          # a disenchant's worth by the Classic table within 25% of the Forever counts: they agree
@@ -107,40 +148,52 @@ def run(world, engine) -> list[dict]:
     ours = {r.spell_id: r for r in gd.recipes}
     fr = getattr(world, 'forever_recipes', None)
     if fr and fr.recipes:
-        f_reag, f_out = [], []
+        f_reag, f_out, f_before = [], [], 0
         for sid, d in fr.recipes.items():
             r = ours.get(sid)
             if not r or not d.get('product'):
                 continue
             if sorted(d['reagents']) != sorted(r.reagents):
-                f_reag.append(f'{r.name}: ForeverRecipes {sorted(d["reagents"])} vs game {sorted(r.reagents)}')
+                if r.client_reagents is not None and sorted(d['reagents']) == sorted(r.client_reagents):
+                    f_before += 1           # its data predates the server's change: the game files' old materials
+                else:
+                    f_reag.append(f'{r.name}: ForeverRecipes {sorted(d["reagents"])} vs game {sorted(r.reagents)}')
             if d['product'] != r.product_id or abs(float(d['count']) - r.product_count) > 0.01:
                 f_out.append(f'{r.name}: ForeverRecipes {d["product"]} x{d["count"]:g} vs game {r.product_id} '
                              f'x{r.product_count:g}')
         fnote = '' if fr.source_build == gd.build else (f' (its data is from build {fr.source_build}, your tables '
                                                         f'{gd.build}; differences may be real game changes)')
+        before = (f'; {f_before} more list the materials from before the server changed them (see "Recipe materials '
+                  f'the server changed")' if f_before else '')
         out.append(_check('Recipe ingredients agree with ForeverRecipes', 'pass' if not f_reag else 'warn',
-                          f'{len(f_reag)} recipes differ{fnote}', f_reag))
+                          f'{len(f_reag)} recipes differ{fnote}{before}', f_reag))
         out.append(_check('Recipe outputs agree with ForeverRecipes', 'pass' if not f_out else 'warn',
                           f'{len(f_out)} differ', f_out))
-    reag_diff, out_diff = [], []
+    reag_diff, out_diff, su_before = [], [], 0
     for sid, d in (raw.recipe_data or {}).items():
         r = ours.get(sid)
         if not r:
             continue
         theirs = sorted((x['itemID'], x['quantity']) for x in d.get('reagents', []))
         if theirs != sorted(r.reagents):
-            reag_diff.append(f'{r.name}: SkillUp {theirs} vs game {sorted(r.reagents)}')
+            if r.client_reagents is not None and theirs == sorted(r.client_reagents):
+                su_before += 1
+            else:
+                reag_diff.append(f'{r.name}: SkillUp {theirs} vs game {sorted(r.reagents)}')
         o = d.get('output')
         if isinstance(o, dict) and (o.get('itemID') != r.product_id or abs(float(o.get('quantity', 1)) - r.product_count) > 0.01):
             out_diff.append(f'{r.name}: SkillUp {o} vs game {r.product_id} x{r.product_count}')
     if raw.recipe_data:
         note = '' if raw.source_build == gd.build else (f' (SkillUp data is from build {raw.source_build}; differences '
                                                         'may be real game changes)')
+        before = (f'; {su_before} more list the materials from before the server changed them' if su_before else '')
         out.append(_check('Recipe ingredients agree with SkillUpForever', 'pass' if not reag_diff else 'warn',
-                          f'{len(reag_diff)} recipes differ{note}', reag_diff))
+                          f'{len(reag_diff)} recipes differ{note}{before}', reag_diff))
         out.append(_check('Recipe outputs agree with SkillUpForever', 'pass' if not out_diff else 'warn',
                           f'{len(out_diff)} differ', out_diff))
+    rh = recipe_hotfix_check(world, engine)
+    if rh:
+        out.append(rh)
     de = disenchant_check(world, engine)
     if de:
         out.append(de)
