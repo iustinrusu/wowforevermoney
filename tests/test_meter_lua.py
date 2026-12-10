@@ -832,5 +832,84 @@ class LootLogTests(unittest.TestCase):
         self.assertIsNone(self.g.ForeverMoneyBridgeDB.containers)
         self.assertEqual(self.g.ForeverMoneyBridgeDB.activity.Tanaris.mobs['items'][8150], 2)
 
+@unittest.skipUnless(lua51, 'lupa is not installed (pip install lupa)')
+class AuctionHouseTests(unittest.TestCase):
+    """AH deposits and sale mails (ForeverMoneyBridge.lua 1.6.12, checklist B3): what the game says a listing costs,
+    measured when the auction house opens, and the deposit and cut on each "Auction successful" mail."""
+
+    def setUp(self):
+        self.lua = load_addon('ForeverMoneyBridge.lua')
+        self.g = self.lua.globals()
+        self.events = self.g.frames[1]
+        self.lua.execute('''
+            function GetBuildInfo() return "1.60.1", "71346" end
+            function UnitGUID(unit) if unit == "npc" then return "Creature-0-1-2-3-8719-0000ABC" end return "Player-0-1" end
+            function strsplit(sep, s) local out = {} for part in (s .. sep):gmatch("(.-)%" .. sep) do out[#out + 1] = part end
+              return unpack(out) end
+            -- the game's answer, made up for the test: 5%, 20%, 60% of the vendor price x quantity, at least 1c
+            SHARE = { 0.05, 0.2, 0.6 }
+            CALLS = 0
+            local function dep(id, duration, qty) CALLS = CALLS + 1
+              return math.max(1, math.floor(ITEMS[id][2] * qty * SHARE[duration])) end
+            C_AuctionHouse = {
+              IsSellItemValid = function(loc) return BAGS[loc.bag][loc.slot].id ~= 999 end,
+              CalculateItemDeposit = function(loc, duration, qty) return dep(BAGS[loc.bag][loc.slot].id, duration, qty) end,
+              CalculateCommodityDeposit = function(id, duration, qty) return dep(id, duration, qty) end,
+            }
+            BAGS[0][1] = { id = 8150, count = 5 }     -- Deeprock Salt: a vendor pays 250c
+            BAGS[0][2] = { id = 8150, count = 12 }    -- its biggest stack is measured
+            BAGS[0][3] = { id = 999 }                  -- soulbound: the game gives no deposit
+            BAGS[0][4] = { id = 7973 }                 -- Big-mouth Clam: a vendor pays nothing
+        ''')
+        self.events.scripts['OnEvent'](self.events, 'ADDON_LOADED', 'ForeverMoneyBridge')
+
+    def fire(self, *args):
+        self.events.scripts['OnEvent'](self.events, *args)
+
+    def open_ah(self):
+        self.fire('AUCTION_HOUSE_SHOW')
+        self.g.NOW += 1
+        self.g.RUN_TIMERS()
+
+    def test_deposits_for_one_and_the_biggest_stack_at_each_listing_time(self):
+        self.open_ah()
+        salt = self.g.ForeverMoneyBridgeDB.ahDeposits[8150]
+        # one: 250 x 5% = 12.5 -> 12, x 20% = 50, x 60% = 150; the stack of 12: 150, 600, 1800
+        self.assertEqual([salt.d[i] for i in (1, 2, 3)], [12, 50, 150])
+        self.assertEqual((salt.n, [salt.dn[i] for i in (1, 2, 3)]), (12, [150, 600, 1800]))
+        self.assertEqual((salt.s, salt.v, salt.npc, salt.t), (250, '71346', 8719, self.g.WALL))
+        self.assertEqual([self.g.ForeverMoneyBridgeDB.ahDeposits[7973].d[i] for i in (1, 2, 3)], [1, 1, 1])
+        self.assertIsNone(self.g.ForeverMoneyBridgeDB.ahDeposits[999])           # soulbound: nothing saved
+        log = list(self.g.ForeverMoneyBridgeDB.log.values())[-1]
+        self.assertIn('measured 2 kinds of item in your bags, 0 measured in the last 3 days, 1 the game gave no', log)
+        self.assertIn('item 8150: a vendor pays 250c, deposit for one at 2/8/24 h 12/50/150c', log)
+
+    def test_measured_items_wait_3_days_or_a_new_game_build(self):
+        self.open_ah()
+        calls = self.g.CALLS
+        self.open_ah()
+        self.assertEqual(self.g.CALLS, calls)                                      # nothing asked again
+        self.assertIn('0 kinds of item in your bags, 2 measured in the last 3 days',
+                      list(self.g.ForeverMoneyBridgeDB.log.values())[-1])
+        self.lua.execute('function GetBuildInfo() return "1.60.1", "71400" end')  # a patch: measured again
+        self.open_ah()
+        self.assertEqual(self.g.ForeverMoneyBridgeDB.ahDeposits[8150].v, '71400')
+
+    def test_sale_mails_keep_the_deposit_back_and_the_cut(self):
+        self.lua.execute('''
+            MAIL = { { "seller", "Rugged Leather", "Buyer", 3000, 3000, 75, 150, 0, 0, 20 },
+                     { "buyer", "Iron Ore", "Seller", 900, 900, 0, 0, 0, 0, 5 } }
+            function GetInboxNumItems() return #MAIL end
+            function GetInboxInvoiceInfo(i) return unpack(MAIL[i]) end
+        ''')
+        self.fire('MAIL_INBOX_UPDATE')
+        self.fire('MAIL_INBOX_UPDATE')                                             # the same mails again: kept once
+        inv = self.g.ForeverMoneyBridgeDB.ahInvoices
+        keys = list(inv.keys())
+        self.assertEqual(keys, ['Rugged Leather|3000|75|150|20'])
+        sale = inv[keys[0]]
+        self.assertEqual((sale.bid, sale.dep, sale.cut, sale.n, sale.v), (3000, 75, 150, 20, '71346'))
+
+
 if __name__ == '__main__':
     unittest.main()

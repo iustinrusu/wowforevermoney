@@ -49,7 +49,10 @@ book or quest for Cooking and First Aid); `training` puts each on the path where
 fees, skills and levels are SkillUpForever's, from the WoW Classic database (Engine.rank_training), labelled.
 A pattern priced from TSM's market value with none listed now, or the region's, may take a while to find: its step says
 so (`learn_wait`); the price still counts.
-Not counted: AH deposits, buying many of an ingredient (each costed at the lowest listing).
+Checklist B3 (the user's decision of 2026-12-10): what the AH brings back is after the deposits lost on listings that
+don't sell (once your game has told us the deposit: deposits.py); and the shopping list's AH ingredients cost more
+than the lowest listing when the path buys many (`bulk`: pricing.bulk_unit, an estimate), added to each stretch after
+the path is chosen at the lowest listings.
 """
 from __future__ import annotations
 
@@ -211,7 +214,7 @@ def _choose(options: list[Option], points: list[int], known: set, use_de: bool) 
 
 
 def plan(options: list[Option], skill: int, target: int = MAX_SKILL, known: set[int] | None = None,
-         use_de: bool = True, training: list[dict] | None = None) -> dict:
+         use_de: bool = True, training: list[dict] | None = None, bulk=None) -> dict:
     """The cheapest path. known: recipe spells you have already (no learning cost). training: the profession ranks to
     train on the way, each {'at': the skill it is needed at (75, 150, 225), 'cost': copper, ...}: paid when the path
     gets there, and shown before the recipe that comes next (step['train'])."""
@@ -278,13 +281,38 @@ def plan(options: list[Option], skill: int, target: int = MAX_SKILL, known: set[
         for mid, cnt, each, own in st['mats']:
             row = shopping.setdefault(mid, {'item_id': mid, 'count': 0, 'each': each, 'own': own})
             row['count'] += cnt * st['crafts_to_buy']
+    # Buying the whole path's worth of an AH ingredient (checklist B3, an estimate; the user's decision of 2026-12-10):
+    # the later units cost more than the lowest listing. bulk(item, units) gives the average price (pricing.bulk_unit)
+    # or None for an ingredient not bought at the lowest listing. Each stretch pays its share at that average, so the
+    # totals still add up; the path itself was chosen at the lowest listings.
+    bulk_total = 0.0
+    if bulk:
+        for row in shopping.values():
+            b = None if row['own'] else bulk(row['item_id'], row['count'])
+            if b and (b['each'] > row['each'] or b['deep']):
+                row['bulk_each'], row['bulk_deep'] = max(row['each'], b['each']), b['deep']
+        added = 0.0
+        for st in steps:
+            if st.get('train'):               # the rank trained before this stretch: its running total too
+                st['train']['cumulative'] = int(round(st['train']['cumulative'] + added))
+            extra = sum(cnt * st['crafts'] * (shopping[mid].get('bulk_each', each) - each)
+                        for mid, cnt, each, own in st['mats'])
+            added += extra
+            st['cost'] += extra
+            st['mats_cost'] += extra
+            st['bulk_extra'] = int(round(extra))
+            st['cumulative'] += added
+        bulk_total = added
+        total += added
+        mats_total += added
+    for st in steps:
         st['crafts'] = round(st['crafts'], 1)
         for k in ('cost', 'cumulative', 'mats_cost', 'back'):
             st[k] = int(round(st[k]))
     reached = steps[-1]['to'] if steps else max(1, skill)
     shop = sorted(shopping.values(), key=lambda m: -m['count'] * m['each'])
     for m in shop:
-        m['total'] = m['count'] * m['each']
+        m['total'] = m['count'] * m.get('bulk_each', m['each'])
     to_find = [{'spell_id': st['spell_id'], 'recipe': st['recipe'], 'how': st['find'], 'from': st['from']}
                for st in steps if st['find']]
     return {'skill': skill, 'target': min(target, MAX_SKILL), 'reached': reached, 'stuck_at': stuck_at,
@@ -294,4 +322,4 @@ def plan(options: list[Option], skill: int, target: int = MAX_SKILL, known: set[
             'to_wait': [{'spell_id': st['spell_id'], 'recipe': st['recipe'], 'from': st['from']}
                         for st in steps if st['learn_wait']],
             'materials_total': int(round(mats_total)), 'back_total': int(round(back_total)), 'shopping': shop,
-            'use_disenchant': use_de}
+            'bulk_total': int(round(bulk_total)), 'use_disenchant': use_de}

@@ -106,7 +106,8 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/lua.py` | Lua table parser for SavedVariables and addon data files |
 | `wfm/profile.py` | characters from ForeverMoneyBridge + TSM; auto-fills settings |
 | `wfm/world.py` | loads every source, tracks freshness, reloads on file change |
-| `wfm/pricing.py` | buy/sell quotes and flags; money formatting |
+| `wfm/pricing.py` | buy/sell quotes and flags; money formatting; listings a sale, deposits lost, buying several (estimate) |
+| `wfm/deposits.py` | AH deposits as the game states them (ForeverMoneyBridge 1.6.12 measures them when the AH opens): the rule per listing time, sale mails |
 | `wfm/engine.py` | all opportunity calculations and top-pick sections |
 | `wfm/levelling.py` | levelling planner: cheapest whole path between two skills (which recipes to learn, then each point; AH, vendor, disenchant back; shopping list) |
 | `wfm/advisor.py` | profession advisor (Professions tab): each profession now, at full skill, cost to get there |

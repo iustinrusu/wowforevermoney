@@ -11,7 +11,9 @@ import time
 from dataclasses import asdict, dataclass, field
 
 from . import anomalies, fishing, gamedata, nodes, plan, pricing, skinning, valuation, wowhead_items
+from . import deposits as deposits_mod
 from . import everloot as everloot_mod
+from . import profile as profile_mod
 from . import levelling as levelling_mod
 from . import foreverrecipes as foreverrecipes_mod
 from . import tsmdestroy as tsmdestroy_mod
@@ -135,6 +137,9 @@ def cooldown_per_day(recipe) -> float | None:
 
 
 MAX_UNITS_PER_DAY = 200          # sanity cap when demand is effectively unlimited (e.g. selling to vendors)
+# A recipe you don't know yet (checklist B3, the user's decision of 2026-12-10): ranked by its first week's gold after
+# the learning cost, i.e. its daily profit minus the cost / 7 (setting learn_payback_days)
+LEARN_DAYS = 7.0
 COPPER_PER_GOLD = 10000
 
 
@@ -183,6 +188,11 @@ class Engine:
         self.q = world.questie
         self.su = world.skillup
         self.cut = float(settings.get('ah_cut', 0.05))
+        # the listing time the deposits assume (2, 8 or 24 hours on Forever; checklist B3, 2026-12-10)
+        hours = int(settings.get('ah_listing_hours') or deposits_mod.DEFAULT_HOURS)
+        self.listing_hours = hours if hours in deposits_mod.LISTING_HOURS else deposits_mod.DEFAULT_HOURS
+        # a recipe you don't know yet: its price spread over this many days in the ranking (setting learn_payback_days)
+        self.learn_days = max(1.0, float(settings.get('learn_payback_days') or LEARN_DAYS))
         self.sale_basis = settings.get('sale_price_basis', 'realm')   # see pricing.ah_sell
         self.share = float(settings.get('market_share', 0.2))
         self.gold = float(settings.get('gold', 0)) * COPPER_PER_GOLD
@@ -359,6 +369,25 @@ class Engine:
                 return ah
         return q
 
+    def bulk_extra(self, mats: list, n: float, mark: bool = True) -> int:
+        """What a craft costs more when you buy n crafts' worth of each AH ingredient at once (checklist B3, an
+        estimate: pricing.bulk_unit, from TSM's lowest listing, listings and recent market value). Only ingredients
+        costed at the lowest listing. mark: note it on each ingredient (m['bulk']) for the row's details."""
+        add = 0.0
+        for m in mats:
+            if m.get('source') != 'lowest listing':
+                continue
+            p = self.price(m['item_id']) or {}
+            listed, recent = int(p.get('numAuctions') or 0), int(p.get('marketValueRecent') or 0)
+            b = pricing.bulk_unit(int(p.get('minBuyout') or 0), recent, listed, m['count'] * n)
+            more = max(0, b['each'] - m['unit'])
+            add += more * m['count']
+            if mark:
+                m['bulk'] = ({'each': b['each'], 'units': round(m['count'] * n, 1), 'listed': listed,
+                              'recent_avg': recent, 'deep': b['deep'], 'share': b['share']}
+                             if (more or b['deep']) else None)
+        return int(round(add))
+
     def cheapest(self, iid: int) -> Quote | None:
         options = []
         vp = self.vendor_price(iid)
@@ -390,13 +419,68 @@ class Engine:
             value = max(value, int(p.get('marketValue') or 0))
         return value
 
+    # ---------- AH deposits (checklist B3, the user's decision of 2026-12-10; deposits.py) ----------
+    def deposit_rule(self) -> deposits_mod.Rule | None:
+        """What the game says a listing's deposit is (ForeverMoneyBridge 1.6.12 measures it when the AH opens). None
+        until it has: then no deposit is counted anywhere, never an assumed formula."""
+        if '_deposit_rule' not in self.__dict__:
+            self._deposit_rule = deposits_mod.fit((getattr(self.w, 'profile', None) or {}).get('ah_deposits'))
+        return self._deposit_rule
+
+    def deposit_each(self, iid: int) -> int | None:
+        """The deposit for listing one for the listing time in Settings, or None while it is not measured."""
+        rule = self.deposit_rule()
+        if not rule:
+            return None
+        item = self.gd.items.get(iid)
+        return rule.deposit(iid, item.sell_price if item else 0, self.listing_hours)
+
+    def lost_deposits(self, iid: int) -> int:
+        """Copper lost to deposits for each one sold on the AH: the deposits of the listings that expire unsold before
+        it sells (pricing.lost_deposits, TSM's sale rate). 0 while the deposit is not measured."""
+        each = self.deposit_each(iid)
+        return pricing.lost_deposits(each, pricing.sale_rate(self.price(iid))) if each else 0
+
+    def deposit_detail(self, iid: int, per: float = 1) -> dict:
+        """For a row's details: the deposit, the listings a sale takes and the deposits lost, per unit and per row."""
+        each = self.deposit_each(iid)
+        if each is None:
+            return {'measured': False, 'hours': self.listing_hours}
+        rate = pricing.sale_rate(self.price(iid))
+        rule = self.deposit_rule()
+        lost = self.lost_deposits(iid)
+        return {'measured': True, 'hours': self.listing_hours, 'each': each, 'sale_rate': rate or None,
+                'listings_per_sale': round(pricing.listings_per_sale(rate), 2), 'lost_each': lost,
+                'lost': int(round(lost * per)), 'own_item': iid in rule.measured}
+
+    def deposit_summary(self) -> dict:
+        """For the page and Data health: what the game said a deposit is, and what the sale mails show."""
+        rule = self.deposit_rule()
+        prof = getattr(self.w, 'profile', None) or {}
+        saved = prof.get('ah_invoices') or {}
+        rows = [r for r in (saved.values() if isinstance(saved, dict) else saved) if isinstance(r, dict)]
+        wanted = {r.get('item') for r in rows}
+        names = {it.name: i for i, it in self.gd.items.items() if it.name in wanted} if wanted else {}
+        inv = deposits_mod.invoices(saved, names,
+                                    lambda i: self.gd.items[i].sell_price if i in self.gd.items else 0)
+        out = {'measured': bool(rule), 'hours': self.listing_hours, 'learn_days': self.learn_days,
+               'cut_setting': self.cut, 'invoices': inv}
+        if rule:
+            out.update(rule.to_dict())
+            out['misses'] = [{'item_id': i, 'name': self.name(i), 'hours': h, 'game': a, 'rule': p}
+                             for i, h, a, p in rule.misses]
+        return out
+
     def sell_value(self, iid: int) -> tuple[int, str, Quote | None]:
-        """Best of AH (after cut) and vendor, per unit. Returns (copper, channel, ah quote)."""
+        """Best of AH (after the cut and the deposits lost on listings that don't sell) and vendor, per unit.
+        Returns (copper, channel, ah quote)."""
         item = self.gd.items.get(iid)
         q = ah_sell(self.price(iid), self.sale_basis)
         if not gamedata.can_auction(item):
             q = None          # binds when picked up, or a bound quest item: no AH sale, whatever TSM lists
         ah_val = proceeds(q, self.cut)
+        if ah_val > 0:
+            ah_val -= self.lost_deposits(iid)
         vendor_val = vendor_sell(item)
         if ah_val >= vendor_val and ah_val > 0:
             return ah_val, 'AH', q
@@ -622,6 +706,34 @@ class Engine:
                         'source': f"vendor {v['name']}{' (limited stock)' if v['limited'] else ''} (ForeverRecipes)"}
         return best
 
+    def known_recipes(self) -> tuple[set, set]:
+        """(recipe spells the character you play knows, professions TSM has a recipe list for), from TSM's crafting
+        data. TSM lists a profession's recipes once you open it in game with TSM installed."""
+        if '_known' not in self.__dict__:
+            active = self.s.get('character') or ((getattr(self.w, 'profile', None) or {}).get('active') or '')
+            known = set(profile_mod.known_for(getattr(self.w, 'known_crafts', None), active))
+            profs = {r.profession for r in self.gd.recipes if r.spell_id in known}
+            self._known = (known, profs)
+        return self._known
+
+    def learn_payback(self, r, learn: dict | None, profit: int, per_day: float) -> dict | None:
+        """A recipe you may still have to learn (checklist B3, the user's decision of 2026-12-10): its price, whether
+        TSM shows you know it, and when it pays back at this row's profit and crafts a day. None when there is nothing
+        to learn for gold (an item you use, a tool you keep, a recipe that comes with the profession)."""
+        if not learn or learn.get('how') not in ('trainer', 'recipe item'):
+            return None
+        known, profs = self.known_recipes()
+        if r.spell_id in known:
+            return {'known': True}
+        cost = learn.get('cost')
+        out = {'known': False if r.profession in profs else None, 'cost': cost, 'days': self.learn_days}
+        if cost and profit > 0:
+            out['crafts'] = round(cost / profit, 1)
+            if per_day > 0:
+                out['pays_back_days'] = round(cost / (profit * per_day), 1)
+            out['week_daily'] = int(profit * per_day - cost / self.learn_days)
+        return out
+
     def gathered(self) -> dict[int, set[str]]:
         """item -> the gathering professions that give it, from Forever data only (2026-11-19: by the item's kind it was
         too wide, Ironfeather and Cured Rugged Hide showed "yours" to a skinner):
@@ -829,7 +941,10 @@ class Engine:
             usual = pricing.usual_sale(p)
             if usual and usual < each:
                 each = usual
-            ah_value = int(int(each * (1 - self.cut)) * r.product_count) if sells else 0
+            # after the cut and the deposits lost on listings that don't sell (checklist B3; 0 until measured)
+            ah_value = (int((int(each * (1 - self.cut)) - self.lost_deposits(r.product_id)) * r.product_count)
+                        if sells else 0)
+            ah_value = max(0, ah_value)
             per_day = sold_per_day(p) * self.share                # products your share sells a day
             de = self.disenchant(r.product_id)       # Forever counts or the Classic table, labelled; counted if you can
             learn = self.learn_cost(r)
@@ -850,7 +965,16 @@ class Engine:
                 mats=mats, de_value=int(de['value'] * r.product_count) if de else 0, de_can=bool(de and de['can']),
                 de_source=(de or {}).get('source_kind', ''), find=find))
         training = self.rank_training(profession, skill, target)
-        out = levelling_mod.plan(options, skill, target, known=known, use_de=use_de, training=training)
+
+        def bulk(mid: int, units: float) -> dict | None:
+            """The path's whole need of an AH ingredient at once (checklist B3, an estimate): None if not AH-bought."""
+            q = self.cheapest_in_bulk(mid)
+            if not q or q.source != 'lowest listing':
+                return None
+            p = self.price(mid) or {}
+            return pricing.bulk_unit(int(p.get('minBuyout') or 0), int(p.get('marketValueRecent') or 0),
+                                     int(p.get('numAuctions') or 0), units)
+        out = levelling_mod.plan(options, skill, target, known=known, use_de=use_de, training=training, bulk=bulk)
         for m in out['shopping']:
             m['name'] = self.name(m['item_id'])
         who = self.enchanter()
@@ -874,6 +998,7 @@ class Engine:
                                 'daily': int(o.detail.get('daily_if_affordable', o.daily) or 0),
                                 'profit_unit': o.profit_unit, 'cost_to_reach': at})
         unlocks.sort(key=lambda u: -u['daily'])
+        out.update(deposits_measured=bool(self.deposit_rule()), listing_hours=self.listing_hours)
         out.update(profession=profession, unlocks=unlocks[:12], options=len(options), ah_days=ah_days,
                    known=len(known or ()), own_materials=sorted(gather), level=int(self.s.get('level') or 0) or None,
                    cap=int((self.s.get('profession_caps') or {}).get(profession) or 0) or None)
@@ -923,6 +1048,8 @@ class Engine:
 
     def _craft_row(self, out, r, variant, revenue, channel, q, de, cost, mats, tool, use_item, verified):
         """One craft row: sold (variant 'sell'), or disenchanted (variant 'disenchant', Classic table)."""
+        mats = [dict(m) for m in mats]          # this row's notes (bulk buying) stay on this row
+        cost_in = cost
         profit = revenue - cost
         if variant == 'disenchant':
             # what the markets of its materials take at your share, in crafts a day
@@ -969,6 +1096,29 @@ class Engine:
             n = crafts_day if crafts_day > 0 else crafts_uncapped
             cost = int(round(cost + avg_extra(n)))
             profit = revenue - cost
+        # Buying several of an AH ingredient (checklist B3, an estimate; the user's decision of 2026-12-10): the later
+        # units cost more than the lowest listing (pricing.bulk_unit). Make as many a day as earn the most at that.
+        base_cost = cost
+        n0 = crafts_day if crafts_day > 0 else crafts_uncapped
+        if n0 > 1:
+            tries = sorted({n0} | {n0 * k / 4 for k in (1, 2, 3) if n0 * k / 4 >= 1} | {1.0})
+            best_n = max(tries, key=lambda n: (n * (revenue - base_cost - self.bulk_extra(mats, n, mark=False)), -n))
+            if best_n < n0:
+                crafts_day = min(crafts_day, best_n) if crafts_day > 0 else crafts_day
+                crafts_uncapped = min(crafts_uncapped, best_n)
+                if mat_limit is None:
+                    mat_limit = 'buying more a day costs more than it earns (estimate)'
+        bulk_add = self.bulk_extra(mats, max(1.0, crafts_day if crafts_day > 0 else crafts_uncapped))
+        if bulk_add:
+            cost = base_cost + bulk_add
+            profit = revenue - cost
+            crafts_day = min(crafts_day, self.affordable(cost))
+        # as if you had the gold: the crafts the markets take, each at its bulk estimate and vendor-then-AH price
+        total_uncapped = (crafts_uncapped * (revenue - cost_in - self.bulk_extra(mats, max(1.0, crafts_uncapped),
+                                                                                mark=False))
+                          - extra(crafts_uncapped))
+        if variant == 'sell' and profit <= 0:
+            return                      # a day's buying (at the estimate) eats the whole profit
         req, exact = self.required_skill(r)
         have = self.profs.get(r.profession)
         flags = list(q.flags) if (q and channel == 'AH') else []
@@ -998,8 +1148,20 @@ class Engine:
             flags.append('server_mats')
             server_mats = [{'item_id': m, 'name': self.name(m), 'before': a, 'now': b}
                            for m, a, b in gamedata.material_changes(r.client_reagents, r.reagents)]
+        if bulk_add:
+            flags.append('bulk_estimate')     # buying a day's worth costs more than the lowest listing (estimate)
+        if any((m.get('bulk') or {}).get('deep') for m in mats):
+            flags.append('bulk_deep')         # a day's worth goes beyond the cheap listings TSM can see
         if self.affordable(cost) < 1:
             flags.append('cant_afford')
+        learn = self.learn_cost(r)
+        payback = self.learn_payback(r, learn, profit, crafts_day)
+        if payback and payback.get('known') is False:
+            flags.append('learn_first')       # TSM shows you don't know this recipe yet: its price is in the ranking
+            price = payback.get('cost')
+            if price and profit * max(1.0, crafts_day * self.learn_days) <= price:
+                # the first days' sales (at least one) don't pay for learning it: not a pick (out of Top picks)
+                flags.append('slow_payback')
         level_req = (getattr(self.su, 'level_required', None) or {}).get(r.spell_id, 0)
         if r.profession == gamedata.NO_PROFESSION:
             needs, doable = '', True
@@ -1067,7 +1229,11 @@ class Engine:
                     'sell_channel': channel, 'sell_source': q.source if q else 'vendor',
                     'sell_price': q.value if (q and channel == 'AH') else None,
                     'product_count': r.product_count, 'skill_required': req, 'skill_exact': exact,
-                    'thresholds': self.su.thresholds.get(r.spell_id), 'learn': self.learn_cost(r),
+                    'thresholds': self.su.thresholds.get(r.spell_id), 'learn': learn, 'learn_payback': payback,
+                    # checklist B3: deposits lost on listings that don't sell (in the revenue), buying several (cost)
+                    'deposit': (self.deposit_detail(r.product_id, r.product_count)
+                                if channel == 'AH' and variant == 'sell' else None),
+                    'bulk_extra': bulk_add or None, 'cost_lowest': base_cost if bulk_add else None,
                     'req_level': product.req_level if product else 0,
                     'sold_per_day': sold_per_day(self.price(r.product_id)),
                     'daily_if_affordable': int(total_uncapped), 'limited_by_mat': mat_limit,
@@ -1097,7 +1263,7 @@ class Engine:
             q = ah_sell(self.price(iid), self.sale_basis)
             if not q:
                 continue
-            value = proceeds(q, self.cut)
+            value = proceeds(q, self.cut) - self.lost_deposits(iid)     # deposits lost on unsold listings (B3)
             profit = value - cost
             if profit <= max(25, cost * 0.1):
                 continue
@@ -1120,6 +1286,7 @@ class Engine:
                 profit_unit=profit, cost_unit=cost, units_day=round(units, 2), daily=int(profit * units),
                 doable=True, flags=flags,
                 detail={'vendor_price': cost, 'ah_sell': q.value, 'ah_source': q.source, 'vendors': vendors[:8],
+                        'deposit': self.deposit_detail(iid),
                         'vendor_count': len(vendors), 'limited_stock': max(stock) if stock else None,
                         'is_recipe': bool(item and item.class_id == 9),
                         'sold_per_day': sold_per_day(self.price(iid)),
@@ -1164,7 +1331,7 @@ class Engine:
             target = min(refs)
             if mb >= 0.6 * target:
                 continue
-            profit = int(target * (1 - self.cut)) - mb
+            profit = int(target * (1 - self.cut)) - self.lost_deposits(iid) - mb
             if profit <= max(100, mb * 0.3):
                 continue
             out.append(Opportunity(
@@ -2137,8 +2304,7 @@ class Engine:
         item = self.gd.items.get(o.item_id)
         stack = item.stack if item else 1
         liq = o.detail.get('liquidity') or {}
-        rate = liq.get('sale_rate') or 0.5
-        relist = min(5.0, 1 / max(0.2, rate))                     # listings per sale, counting the ones that expire
+        relist = pricing.listings_per_sale(liq.get('sale_rate'))   # listings per sale, counting the ones that expire
         to_vendor = o.detail.get('sell_channel') == 'vendor'
         sold = units * (o.detail.get('product_count') or 1) if o.kind == 'craft' else units
         posts = 0.0 if to_vendor else math.ceil(sold / (POST_STACK if stack > 1 else 1)) * relist
@@ -2180,6 +2346,12 @@ class Engine:
                 if ef:
                     base -= ef['cost']           # your time isn't free: minus what it's worth
                     basis += f", minus {ef['minutes']:g} min of your time"
+            # a recipe TSM shows you don't know yet: its price spread over the first days (checklist B3, the user's
+            # decision of 2026-12-10), so a 30g pattern that earns 3g 90s a day doesn't top the first week
+            lp = o.detail.get('learn_payback') or {}
+            if lp.get('known') is False and lp.get('cost'):
+                base -= lp['cost'] / self.learn_days
+                basis += f", minus the recipe's price over its first {self.learn_days:g} days"
         item = self.gd.items.get(o.item_id)
         salvage = vendor_sell(item) * (o.detail.get('product_count') or 1)
         downside = max(0, o.cost_unit - salvage) if o.kind not in HOURLY_KINDS else 0
@@ -2240,7 +2412,8 @@ class Engine:
             sale = pricing.usual_sale(self.price(o.item_id))          # freak sale averages left out
             if liq and sale and o.kind in ('craft', 'vendor_flip') and o.detail.get('sell_channel') != 'vendor':
                 per = o.detail.get('product_count') or 1
-                o.detail['profit_at_avg_sale'] = int(int(sale * (1 - self.cut)) * per - o.cost_unit)
+                o.detail['profit_at_avg_sale'] = int((int(sale * (1 - self.cut)) - self.lost_deposits(o.item_id)) * per
+                                                     - o.cost_unit)
                 o.detail['roi_at_avg_sale'] = roi(o.detail['profit_at_avg_sale'], o.cost_unit)
             self.add_upside(o)
         self.apply_done(all_opps)
@@ -2249,7 +2422,8 @@ class Engine:
                 'plan': plan.build(all_opps, top, self.my_holdings(self.valuer(best_use)), self.time_value,
                                    self.share, self.cut, int(self.gold), self.s.get('done_today') or {}),
                 'time_value': self.time_value, 'time_value_source': self.time_value_source, 'anomalies': checks,
-                'item_values': values, 'undervalued': self.undervaluation_watch()}
+                'item_values': values, 'undervalued': self.undervaluation_watch(),
+                'deposits': self.deposit_summary()}
 
     def character(self) -> str:
         """The character the app plans for: the one picked in the header (setting 'character'), else the last played."""
@@ -2446,10 +2620,19 @@ class Engine:
                     and (o.kind != 'mob_spot' or not ({'small_sample', 'elite', 'dungeon', 'everloot'} & set(o.flags)))
                     and (o.kind != 'object_spot' or not ({'small_sample', 'dungeon'} & set(o.flags))))
 
+    def first_days_each(self, o: Opportunity) -> float:
+        """Profit on one sale over the first days (learn_payback_days): a recipe TSM shows you don't know yet pays its
+        price out of the sales of those days (at least one). The "occasional big flips" rank by it (checklist B3)."""
+        lp = o.detail.get('learn_payback') or {}
+        if lp.get('known') is False and lp.get('cost'):
+            return o.profit_unit - lp['cost'] / max(1.0, (o.units_day or 0) * self.learn_days)
+        return float(o.profit_unit)
+
     def top_picks(self, opps: list[Opportunity], n: int = 15) -> dict:
         bonus = float(self.s.get('switch_bonus', 1.5))
         bad = {'price_check_fails', 'not_worth_time', 'hard_to_sell', 'slow_seller', 'no_sales_data', 'cant_afford', 'unverified_recipe', 'above_region', 'black_market',
-               'event_vendor', 'classic_disenchant', 'tsm_disenchant', 'disenchant_small_sample'}
+               'event_vendor', 'classic_disenchant', 'tsm_disenchant', 'disenchant_small_sample',
+               'slow_payback'}            # a recipe whose price its first days' sales don't pay back (checklist B3)
         if self.sale_basis == 'realm':
             bad.add('listed_far_above_sales')     # realm prices: a listing 3x+ above what sells is not a pick
         bad.add('done_today')                     # done for today: the next best takes its place
@@ -2482,7 +2665,7 @@ class Engine:
                                                                  key=key, reverse=True))[:n]],
             # occasional big flips: slower sellers, ranked by what one sale earns x how sure we are
             'slow': [o.key for o in self._one_per_cooldown(sorted((o for o in own if 0 < o.units_day < DAILY_ROUTINE),
-                                                                  key=lambda o: o.profit_unit * o.detail['confidence'] * o.detail['rank']['risk'],
+                                                                  key=lambda o: self.first_days_each(o) * o.detail['confidence'] * o.detail['rank']['risk'],
                                                                   reverse=True))[:8]],
             'level_up': [o.key for o in self._one_per_cooldown(sorted(
                 (o for o in later if not o.doable and 'other_profession' not in o.flags), key=later_key, reverse=True))[:n]],

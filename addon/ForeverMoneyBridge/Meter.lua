@@ -29,7 +29,7 @@ local function note(...)                   -- a chat message that also goes to t
   print(...)
   log("meter", ...)
 end
-local VERSION = "1.6.11"             -- the same as the .toc's ## Version (tests/test_meter_lua.py checks)
+local VERSION = "1.6.12"             -- the same as the .toc's ## Version (tests/test_meter_lua.py checks)
 local CUT = 0.05
 local TSM_PRICE = "first(DBMinBuyout, DBMarket, DBRegionMarketAvg)"
 -- newer clients (WoW: Forever) moved these into C_Item / C_Spell; the old globals may not exist

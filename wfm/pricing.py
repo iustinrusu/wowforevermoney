@@ -183,11 +183,50 @@ def liquidity(p: dict | None, min_sold_per_day: float = 0.0) -> dict:
             'flags': flags, 'why': '; '.join(why)}
 
 
+MAX_LISTINGS_PER_SALE = 5.0     # at most 5 listings a sale (a sale rate of 20% or less); under 10% is "hard to sell"
+NO_RATE = 0.5                   # no sale rate recorded: taken as 1 in 2 (as the time estimate does)
+
+
+def listings_per_sale(rate) -> float:
+    """How many times you list an item, on average, until it sells: 1 / TSM's sale rate (the share of listings that
+    sell), at most 5. Used for the time a craft takes (reposts) and the deposits lost on listings that don't sell."""
+    rate = rate if rate else NO_RATE
+    return min(MAX_LISTINGS_PER_SALE, 1 / max(1 / MAX_LISTINGS_PER_SALE, float(rate)))
+
+
+def lost_deposits(deposit_each: int, rate) -> int:
+    """Copper lost to deposits for each one sold on the AH (checklist B3, the user's decision of 2026-12-10). A deposit
+    comes back when its listing sells and is lost when it expires or is cancelled, so a sale costs the deposits of
+    the listings before it that didn't sell: deposit x (listings a sale - 1)."""
+    if not deposit_each:
+        return 0
+    return int(round(deposit_each * (listings_per_sale(rate) - 1)))
+
+
+BULK_CHEAP = 0.15   # TSM's market value is the average of the cheapest 15-30% of listings; 15% = the steeper end
+
+
+def bulk_unit(lowest: int, recent_avg: int, listed: int, units: float) -> dict:
+    """The average price of `units` bought on the AH at once (checklist B3, an estimate; the user's decision of
+    2026-12-10). TSM gives only the lowest listing, how many listings there are (not units: a listing can be a stack)
+    and its market value from the last scan, the average of the cheapest 15-30% of the listings. Taken as prices
+    rising in a straight line through the cheapest 15% of the listings, which then average exactly TSM's number:
+    buying a share f of that stretch costs lowest + (average - lowest) x f on average. Each listing is taken as one
+    unit, the steep end: real listings are often stacks, so the true cost lies between the lowest listing and this.
+    Beyond the cheapest 15% (deep: True) the price is unknown, and TSM's average is a floor."""
+    if units <= 1 or not lowest or not listed or not recent_avg or recent_avg <= lowest:
+        return {'each': int(lowest or 0), 'deep': False, 'share': 0.0}
+    f = units / (BULK_CHEAP * listed)
+    return {'each': int(round(lowest + (recent_avg - lowest) * min(1.0, f))), 'deep': f > 1, 'share': round(f, 3)}
+
+
 def roi(profit, cost) -> float | None:
     """Return on investment (the user, 2026-11-27): profit (after the AH cut) as a share of the gold put in up front.
     0.5 = 50%: every 1g you put in comes back as 1g 50s. None when nothing is paid up front (no return to measure).
-    Not counted, as in the profits: AH deposits, listings that don't sell, a recipe's own price, a tool you keep (a
-    Salt Shaker), and how long a sale takes (a row's "sales a day" says that)."""
+    Counted, as in the profits (checklist B3, 2026-12-10): deposits lost on listings that don't sell (once the game has
+    told us the deposit) and buying several of an ingredient (an estimate). Not counted: a recipe's own price (a
+    one-off: the row says when it pays back), a tool you keep (a Salt Shaker), and how long a sale takes (a row's
+    "sales a day" says that)."""
     if profit is None or cost is None or cost <= 0:
         return None
     return round(profit / cost, 4)

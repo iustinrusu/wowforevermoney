@@ -66,7 +66,8 @@ def second_opinion(o, prices: dict, cut: float) -> dict | None:
             used = d.get('sell_price')
             if sell_typ is None or not used:
                 return None
-            revenue = int(min(used, sell_typ) * (1 - cut)) * per
+            # deposits lost on listings that don't sell, as in the row's own revenue (checklist B3)
+            revenue = int(min(used, sell_typ) * (1 - cut)) * per - ((d.get('deposit') or {}).get('lost') or 0)
         cost, thin = 0, []
         for m in d.get('mats') or []:
             unit = m['unit']
@@ -77,6 +78,7 @@ def second_opinion(o, prices: dict, cut: float) -> dict | None:
                     unit = typ
                     thin.append(m.get('name') or str(m['item_id']))
             cost += unit * m['count']
+        cost += d.get('bulk_extra') or 0          # buying a day's worth at once, as in the row's cost (B3, estimate)
         return {'profit': int(revenue - cost), 'sell_typical': sell_typ, 'refs': refs, 'cost_typical': int(cost),
                 'thin_mats': thin}
     if o.kind == 'vendor_flip':
@@ -84,7 +86,8 @@ def second_opinion(o, prices: dict, cut: float) -> dict | None:
         used = d.get('ah_sell')
         if sell_typ is None or not used:
             return None
-        return {'profit': int(min(used, sell_typ) * (1 - cut)) - o.cost_unit, 'sell_typical': sell_typ, 'refs': refs,
+        lost = (d.get('deposit') or {}).get('lost') or 0
+        return {'profit': int(min(used, sell_typ) * (1 - cut)) - lost - o.cost_unit, 'sell_typical': sell_typ, 'refs': refs,
                 'cost_typical': o.cost_unit, 'thin_mats': []}
     return None
 

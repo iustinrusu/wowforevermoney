@@ -18,7 +18,11 @@ DEFAULTS = {
     'professions': {},              # your skill levels (detected by the addon); anything not listed is "not learned"
     'preferred': [],                # professions shown first when profits are close, e.g. ['Fishing', 'Cooking']
     'switch_bonus': 1.5,            # other professions must earn this many times more to be recommended
-    'ah_cut': 0.05,                 # auction house cut on sales
+    'ah_cut': 0.05,                 # auction house cut on sales (Forever's own AuctionHouse table: 5% at a faction AH)
+    # Checklist B3 (the user, 2026-12-10): the listing time the deposits assume (2, 8 or 24 hours on Forever), and the
+    # days a recipe you don't know yet spreads its price over in the ranking
+    'ah_listing_hours': 24,
+    'learn_payback_days': 7,
     'market_share': 0.2,            # share of the region's daily sales you can expect to capture
     'min_sold_per_day': 0.5,        # hide items selling less than this (region, TSM-tracked)
     # Levelling planner: the AH takes this many days of your share of a product's sales; the rest go to a vendor or

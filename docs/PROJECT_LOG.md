@@ -24,6 +24,42 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-10 The costs the profits didn't count (checklist B3; the user: "Yes, as proposed", every recommended
+  option in `docs/plans/uncounted-costs.md`).**
+  - Deposits lost on listings that don't sell count wherever an AH sale is valued, in `Engine.sell_value`. So
+    crafts, flips, farming loot, My bags, the levelling planner's "Back" and the second opinion all agree, and an
+    item whose AH value minus lost deposits is below its vendor price is valued at the vendor.
+    - Per sale: deposit x (listings a sale - 1), where listings a sale = 1 / TSM's region sale rate, at most 5
+      (`pricing.listings_per_sale`, the same rule as the time estimate).
+  - The deposit itself comes only from the game. ForeverMoneyBridge 1.6.12 asks it when the AH opens
+    (`C_AuctionHouse.CalculateItemDeposit` / `CalculateCommodityDeposit`, as TSM does on Forever) for each kind of item
+    in your bags at 2, 8 and 24 hours, one and the biggest stack. Nothing is posted.
+    - `deposits.fit` takes the median share of the vendor price per listing time (items a vendor pays 1s+ for), the
+      least a listing costs, and each measured item's own figure.
+    - Until the game has given a deposit, none is counted ("not measured yet"), never an assumed (Classic) formula.
+    - Listing time: setting `ah_listing_hours`, 24 by default (2, 8, 24 on Forever).
+    - The addon also saves "Auction successful" mails (sale price, deposit back, cut) for Data health.
+  - Buying several of an ingredient is an estimate, labelled (`pricing.bulk_unit`). Prices are taken to rise in a
+    straight line through the cheapest 15% of the realm's listings, to average TSM's `marketValueRecent`. Each listing
+    counts as one unit (the steep end).
+    - Beyond the cheapest 15% (`bulk_deep`), TSM's average is a floor.
+    - Crafts take the number of crafts a day that earns the most at that cost (1, 1/4 steps, the market's), and
+      a row no number of crafts pays for is dropped, like any unprofitable craft.
+    - In the levelling planner the shopping list's whole need is priced this way after the path is chosen, and each
+      stretch carries its share, so the totals add up.
+  - Recipe learning costs:
+    - A row says when its recipe pays back.
+    - A recipe TSM's list says your character doesn't know (`learn_first`) is ranked by its profit a day minus its
+      price / 7 (setting `learn_payback_days`). The occasional big flips spread the price over the first week's
+      sales, at least one.
+    - One whose first days' sales don't cover its price (`slow_payback`) stays out of Top picks.
+    - With no TSM list for the profession, nothing is counted (TSM can't say whether you know it).
+  - Claude's choices within the decision, with the reason:
+    - The cut stays a setting: Forever's own AuctionHouse table confirms 5%, and the sale mails check it.
+    - The deposit rule comes from the auction house measured most (the neutral one charges 5 times as much).
+    - Sniper resale and the value of items already listed are unchanged: their deposit is paid already, or they
+      are snapshots outside the engine.
+
 - **2026-12-10 Recipes are costed with the materials the server sent your client (its hotfix cache), not the game
   files' (Claude's call, under the brief "check whether the app costs Forever recipes with the materials a 9 Dec hotfix
   changed, and fix it if not").** The server changes recipe materials without a new client build; the 9 Dec hotfix
@@ -1297,8 +1333,9 @@ moved into `forever-data-next.md`.
   quest items (e.g. Savage Coast Blue Sailfin), lockpicking boxes beyond their contents.
 - Plan for today: whether a cooldown is ready is unknown (the step says "if it is ready"); snipes come from the last
   scan; items on the AH list can include gear you would rather keep (the step says so).
-- Not modelled: AH deposits and the cost of unsold listings; recipe learn cost is shown, not subtracted; bulk-buy
-  cost uses only the lowest listing; vendors with faction '' are treated as accessible; effort uses estimates.
+- Not modelled: vendors with faction '' are treated as accessible; effort uses estimates. (AH deposits, unsold
+  listings, bulk buying and learning costs: counted since 2026-12-10, checklist B3; deposits once the addon has
+  measured them in game.)
 - Tips for the remaining top picks (only Frilled Lichen 249399 is done).
 - Verify in game after the user /reloads: addon 1.4.1 saves gold correctly (1.4.0 saved 0 on logout; still unchecked on
   2026-11-14: the saved file predates the 1.4.1 install); vendor-price
@@ -1310,6 +1347,42 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (second part) Checklist B3 built (Decisions).
+  - New `wfm/deposits.py`: `fit`, `Rule.deposit`, `invoices`.
+  - `wfm/pricing.py`: `listings_per_sale`, `lost_deposits`, `bulk_unit`.
+  - `wfm/engine.py`:
+    - `deposit_rule`, `deposit_each`, `lost_deposits`, `deposit_detail`, `deposit_summary`, `bulk_extra`,
+      `known_recipes`, `learn_payback`, `first_days_each`.
+    - Lost deposits in `sell_value`, vendor flips, the levelling `ah_value`, `profit_at_avg_sale` and cheap relists.
+    - Bulk buying and learning cost on craft rows; the learning cost in `rank` and the slow section; `slow_payback`
+      kept out of Top picks.
+  - Also changed:
+    - `wfm/levelling.py`: `plan(bulk=)`, `bulk_total`, per-stretch `bulk_extra`.
+    - `wfm/valuation.py`: the doubtful-price path minus lost deposits.
+    - `wfm/anomalies.py`: the second opinion with the row's deposits and bulk cost.
+    - `wfm/audit.py`: "AH deposits measured in your game".
+    - `wfm/profile.py`: `ah_deposits`, `ah_invoices`, `known_for`.
+    - `wfm/settings.py`: `ah_listing_hours` 24, `learn_payback_days` 7.
+    - `web/app.js`:
+      - flags `bulk_estimate`, `bulk_deep`, `learn_first`, `slow_payback`;
+      - row lines for deposits lost, buying a day's worth and payback;
+      - the shopping list's bulk price, the two settings, and the explanations (profit help, ROI, farming, Top
+        picks, levelling).
+  - ForeverMoneyBridge 1.6.12 measures deposits when the AH opens and saves sale mails. It is copied into WoW with
+    `python -m wfm.profile`.
+  - Tests: 23 new (`tests/test_uncounted_costs.py` 20, `tests/test_meter_lua.py` 3); 612 pass.
+  - On the real data (nothing measured yet, so no deposit counted):
+    - 560 of 729 craft rows have a bulk estimate (205 beyond the cheap listings). Devilsaur Leggings goes from 5g 5s
+      to 4g 55s a craft.
+    - 151 crafts are marked "learn it first" (TSM lists 38 recipes for the character: 28 Leatherworking, 10 First
+      Aid; no Cooking list). Blue Suede Bracers' 30g pattern doesn't pay back within 7 days, so it is out of Top picks.
+  - Checked in a read-only preview of this code (port 8797; the real app on 8765 belongs to another session).
+    - No console errors, and the row, Data health, Settings and levelling texts read right.
+    - With made-up deposit measurements in memory (5/20/60%), Devilsaur Leggings loses 3g 58s a sale, as the
+      proposal worked out.
+  - In game: `/reload`, open the auction house once, `/reload` again. Data health then shows the deposit Forever
+    charges, and every profit counts it.
 
 - **2026-12-10** (second part) Recipe materials from the server (Decisions, Verified facts). Changes:
   - `wfm/hotfix.py`: `TABLE_HASH['SpellReagents']`, `SEED_LAYOUTS`, `TUNED`, `AMOUNT_MAX`, `_agrees`, `_array`.

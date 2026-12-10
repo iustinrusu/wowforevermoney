@@ -40,6 +40,14 @@ def known_crafts(db: dict) -> dict[str, set[int]]:
     return out
 
 
+def known_for(known: dict[str, set[int]] | None, active: str) -> set[int]:
+    """The recipes the character you play knows (TSM's crafting data): its own entry, else one with the same first
+    name (TSM writes "Name - Realm", the app may hold just "Name")."""
+    kc = known or {}
+    return kc.get(active) or next((v for k, v in kc.items() if active and k.split(' ')[0] == active.split(' ')[0]),
+                                  set())
+
+
 def read_tsm_characters(path: Path | None, db: dict | None = None) -> dict[str, dict]:
     data = db if db is not None else read_tsm_db(path)
     if not data:
@@ -101,6 +109,8 @@ def build_profile(bridge: dict, tsm_chars: dict, char_mtimes: dict[str, float]) 
             'vendors': bridge.get('vendors') or {}, 'containers': bridge.get('containers') or {},
             'item_info': bridge.get('itemInfo') or {},
             'tsm_vendor': bridge.get('tsmVendor') or {},       # TSM's VendorSell / VendorBuy, read in game (1.6.2)
+            # what the game says a listing's deposit is, measured when the AH opens, and the sale mails (1.6.12, B3)
+            'ah_deposits': bridge.get('ahDeposits') or {}, 'ah_invoices': bridge.get('ahInvoices') or {},
             'has_bridge': bool(bridge), 'active_guessed': not last}
 
 

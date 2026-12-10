@@ -69,10 +69,11 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       trends; to-do C3)
       Strategy features (to-do item 7, `docs/plans/strategy-features.md`): profession advisor, levelling
       planner, niches first.
-- [ ] B3. (2026-12-10: proposal with worked examples in `docs/plans/uncounted-costs.md`, five decisions waiting
-      for the user. Built after they decide.) Not counted in profits yet: AH deposits and listings that don't sell;
-      buying several of an ingredient (each costed at the lowest listing); recipe learning costs (shown, not
-      subtracted).
+- [x] B3. (done 2026-12-10, the user: "Yes, as proposed"; `docs/plans/uncounted-costs.md`) Deposits lost on
+      listings that don't sell, counted wherever an AH sale is valued once ForeverMoneyBridge 1.6.12 has measured the
+      deposit in game (open the AH once, then /reload; until then none is counted); buying several of an ingredient
+      (a labelled estimate); recipe learning costs (a payback line, and Top picks rank a recipe you don't know by its
+      first week after its price). Was: not counted in profits.
 - [ ] B4. Not valued yet: coins inside containers, quest-item
       rewards, lockboxes beyond their contents.
 - [ ] B5. (2026-11-20: checked the saved file again: still no fishing logged, so nothing to check yet.) Pool

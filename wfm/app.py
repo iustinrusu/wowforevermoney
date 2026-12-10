@@ -324,6 +324,7 @@ class App:
             'counts': counts, 'audit_summary': audit.summary(self.audit),
             'top': {sec: [self.opp_view(by[k]) for k in keys if k in by] for sec, keys in r['top'].items()},
             'plan': self.plan_view(r.get('plan')), 'time_value_source': r.get('time_value_source'),
+            'deposits': r.get('deposits'),         # AH deposits as your game states them (checklist B3)
             'events': self.events.recent(20),
             'professions_available': sorted({rc.profession for rc in self.world.gamedata.recipes}) if self.world.gamedata else [],
         }
@@ -427,9 +428,7 @@ class App:
     def _known_crafts(self) -> set:
         """Recipes the character you play knows (TSM's crafting data)."""
         active = self.settings.snapshot().get('character') or ((self.world.profile or {}).get('active') or '')
-        kc = getattr(self.world, 'known_crafts', None) or {}
-        return kc.get(active) or next((v for k, v in kc.items() if active and k.split(' ')[0] == active.split(' ')[0]),
-                                      set())
+        return profile_mod.known_for(getattr(self.world, 'known_crafts', None), active)
 
     NICHE_KINDS = {'craft': 'craft it', 'vendor_flip': 'buy it from a vendor', 'gather': 'gather it'}
     NICHE_BAD = {'unverified_recipe', 'price_check_fails', 'event_vendor', 'black_market', 'not_worth_time'}

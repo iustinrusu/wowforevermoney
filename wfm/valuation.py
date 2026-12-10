@@ -181,7 +181,8 @@ class Valuer:
             # contents and catches at the actual sale price, or not on the AH at all if it never sold
             flags.append('ah_price_doubtful')
             sale = usual_sale(e.price(iid))
-            sell = min(sell, int(sale * (1 - e.cut))) if sale else 0
+            lost = e.lost_deposits(iid) if hasattr(e, 'lost_deposits') else 0     # unsold listings' deposits (B3)
+            sell = max(0, min(sell, int(sale * (1 - e.cut)) - lost)) if sale else 0
         vendor = 0 if not item or 'sell_price' in getattr(item, 'untrusted', ()) else item.sell_price
         tradeable = gamedata.can_auction(item)      # not when it binds when picked up or is a bound quest item
         if channel == 'AH' and sell > 0 and tradeable:

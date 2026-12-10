@@ -5,6 +5,8 @@ Run on every recompute (shown on the Data health page) and from the command line
 """
 from __future__ import annotations
 
+import time
+
 from . import coverage, everloot, foreverrecipes, gamedata, gatherlite, interactions, tsmdestroy, wowhead_items
 from .engine import PROFESSIONS
 
@@ -415,6 +417,12 @@ def run(world, engine) -> list[dict]:
                           [f"{engine.name(ours[s].product_id) if s in ours else s} ({s}): SkillUpForever {a}, ForeverRecipes {b}"
                            for s, a, b in c['diff']]))
 
+    # AH deposits as your game states them (ForeverMoneyBridge 1.6.12; checklist B3, 2026-12-10)
+    try:
+        out.append(deposit_check(engine.deposit_summary()))
+    except Exception as e:          # never let a check break the audit
+        out.append(_check(DEPOSIT_CHECK, 'warn', f'Could not work it out: {e}'))
+
     # Everloot: a second Forever source for drop rates (player uploads), compared with the Wowhead pages read (2c)
     try:
         out.append(everloot_check(getattr(world, 'everloot', None) or {}, getattr(world, 'forever_pages', None) or {},
@@ -426,6 +434,45 @@ def run(world, engine) -> list[dict]:
 
 FILE_SOURCES = {'client': 'the client tables', 'server': 'the hotfix cache (changed items)',
                 'server-new': 'the hotfix cache (new items)', 'wowhead': 'Wowhead tooltips', 'questie': 'QuestieDB'}
+
+
+DEPOSIT_CHECK = 'AH deposits measured in your game'
+
+
+def deposit_check(s: dict) -> dict:
+    """What the game said a listing's deposit is (Engine.deposit_summary), and what your sale mails show. Pass when
+    the rule gives the game's own deposit for 95%+ of the measured items; warn while nothing is measured (no deposit
+    is counted then), or when the sale mails show a cut other than the one in Settings."""
+    inv = s.get('invoices') or {}
+    mails = ''
+    if inv.get('sales'):
+        cut = inv.get('cut')
+        mails = (f" Your \"Auction successful\" mails: {inv['sales']} sales, {inv['deposit_back']} with the deposit "
+                 f"back" + (f", the AH took {cut:.1%} of the sale price" if cut is not None else '')
+                 + (f" (Settings: {s['cut_setting']:.0%})" if cut is not None else '') + '.')
+    if not s.get('measured'):
+        return _check(DEPOSIT_CHECK, 'warn',
+                      'Not measured yet. Open the auction house once with Gold Ever After 1.6.12 or newer: it asks the '
+                      'game for the deposit on each kind of item in your bags at 2, 8 and 24 hours (nothing is posted). '
+                      'Then /reload. Until then no deposit is counted in any profit.' + mails)
+    shares = ', '.join(f'{h} h {float(v):.1%}' for h, v in sorted(s['shares'].items(), key=lambda kv: int(kv[0])))
+    when = time.strftime('%d %b %Y', time.localtime(s['newest'])) if s.get('newest') else '?'
+    detail = (f"{s['items']} kinds of item measured (newest {when}, game build {', '.join(s['builds']) or '?'}); the "
+              f"deposit for one is {shares} of what a vendor pays for it (the median of the {s['used']} items a vendor "
+              f"pays 1s or more for). The rule gives the game's own deposit for {s['agree']:.0%} of the measurements.")
+    if s.get('minimum'):
+        detail += f" The least a listing cost: {s['minimum']}c."
+    if s.get('stacks_agree') is not None:
+        detail += f" The rule gives the game's deposit for a whole stack in {s['stacks_agree']:.0%} of the {s['stacks']} stacks measured."
+    if s.get('other_houses'):
+        detail += (f" Also measured at {len(s['other_houses'])} other auction house(s) (left out: the neutral one "
+                   f"charges more).")
+    detail += f" Profits assume {s['hours']}-hour listings (Settings)." + mails
+    off_cut = inv.get('cut') is not None and abs(inv['cut'] - s['cut_setting']) > 0.005
+    status = 'pass' if s['agree'] >= 0.95 and not off_cut else 'warn'
+    examples = [f"{m['name']} ({m['item_id']}), {m['hours']} h: the game {m['game']}c, the rule {m['rule']}c"
+                for m in s.get('misses') or []]
+    return _check(DEPOSIT_CHECK, status, detail, examples)
 
 
 def vendor_price_check(world) -> dict:

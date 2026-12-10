@@ -1,7 +1,8 @@
 # Costs the profits don't count yet (checklist B3)
 
-Status: **proposal, waiting for the user's decisions** (written 2026-12-10). Nothing is built yet: how a cost is
-counted is the user's call. The decisions are at the end. All numbers come from the user's data on 2026-12-10 (TSM
+Status: **decided and built** (2026-12-10). The user: "Yes, as proposed", every recommended option in "Decisions for
+you" below. What was built, and Claude's choices within it, are in `docs/PROJECT_LOG.md` (Decisions, 2026-12-10). The
+proposal is kept as written. All numbers come from the user's data on 2026-12-10 (TSM
 Forever-EU, the active character, 80g, market share 20%, AH cut 5%).
 
 Today a row's profit is: what the product sells for on your realm's AH after the 5% cut, minus the ingredients at the

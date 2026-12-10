@@ -508,6 +508,139 @@ local function recordMerchant()
   d.vendors[npc] = v
 end
 
+-- Auction house deposits and sale mails (1.6.12, checklist B3; the user, 2026-12-10: "Yes, as proposed").
+-- No file the app can read says what a listing's deposit costs in Forever. Forever's AuctionHouse table only says
+-- "deposit rate 5", the same as Classic Era and retail, whose listing times differ, so the rest is in the game's code.
+-- TSM asks the game each time (C_AuctionHouse.CalculateItemDeposit / CalculateCommodityDeposit on Forever), and so
+-- does this. Whenever the auction house opens, for each kind of item in your bags (its biggest stack), it asks for the
+-- deposit on one and on that stack, at each listing time: 1, 2, 3 = 2, 8 and 24 hours on Forever (TSM's Forever code),
+-- along with what a vendor pays for one. Nothing is posted.
+-- Saved in ForeverMoneyBridgeDB.ahDeposits[item id]. An item measured on this game build in the last 3 days is
+-- skipped.
+-- "Auction successful" mails (GetInboxInvoiceInfo) give the sale price, the deposit that came back and the AH's cut,
+-- saved in ForeverMoneyBridgeDB.ahInvoices (the newest 300). They show whether Forever refunds the deposit on a sale,
+-- and its real cut.
+local DEPOSIT_FRESH = 3 * 86400
+local INVOICES_KEPT = 300
+
+local function biggestStacks()               -- item id -> { bag, slot, count } of its biggest stack in your bags
+  local out = {}
+  for bag = 0, lastBag() do
+    for slot = 1, slots(bag) do
+      local id = itemAt(bag, slot)
+      if id then
+        local n = 1
+        if C_Container and C_Container.GetContainerItemInfo then
+          local info = C_Container.GetContainerItemInfo(bag, slot)
+          n = (info and info.stackCount) or 1
+        elseif GetContainerItemInfo then
+          n = select(2, GetContainerItemInfo(bag, slot)) or 1
+        end
+        if not out[id] or n > out[id].count then out[id] = { bag = bag, slot = slot, count = n } end
+      end
+    end
+  end
+  return out
+end
+
+local function depositAt(loc, id, duration, qty, commodity)
+  local ok, v
+  if commodity then
+    ok, v = pcall(C_AuctionHouse.CalculateCommodityDeposit, id, duration, qty)
+  else
+    ok, v = pcall(C_AuctionHouse.CalculateItemDeposit, loc, duration, qty)
+  end
+  return (ok and type(v) == "number") and v or nil
+end
+
+local function measureDeposits()
+  if not (C_AuctionHouse and ItemLocation and (C_AuctionHouse.CalculateItemDeposit
+      or C_AuctionHouse.CalculateCommodityDeposit)) then
+    ns.log("deposits", "this game client has no C_AuctionHouse deposit call: nothing measured")
+    return
+  end
+  local d = db()
+  d.ahDeposits = d.ahDeposits or {}
+  local build = GetBuildInfo and select(2, GetBuildInfo())
+  local npc = npcIdFromGuid(UnitGUID and UnitGUID("npc"))
+  local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local ids, stacks = {}, biggestStacks()
+  for id in pairs(stacks) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local measured, fresh, none, example = 0, 0, 0, nil
+  for _, id in ipairs(ids) do
+    local old, at = d.ahDeposits[id], stacks[id]
+    if old and old.v == build and time() - (old.t or 0) < DEPOSIT_FRESH then
+      fresh = fresh + 1
+    else
+      local loc = ItemLocation:CreateFromBagAndSlot(at.bag, at.slot)
+      local valid = true
+      if C_AuctionHouse.IsSellItemValid then
+        local ok, v = pcall(C_AuctionHouse.IsSellItemValid, loc, false)
+        if ok and v == false then valid = false end               -- soulbound, a quest item...
+      end
+      local commodity = false
+      if valid and C_AuctionHouse.GetItemCommodityStatus and Enum and Enum.ItemCommodityStatus then
+        local ok, st = pcall(C_AuctionHouse.GetItemCommodityStatus, loc)
+        commodity = ok and st == Enum.ItemCommodityStatus.Commodity
+      end
+      local one, stack, any = {}, {}, false
+      if valid then
+        for duration = 1, 3 do
+          one[duration] = depositAt(loc, id, duration, 1, commodity)
+          if at.count > 1 then stack[duration] = depositAt(loc, id, duration, at.count, commodity) end
+          any = any or one[duration] ~= nil
+        end
+      end
+      if any then
+        local sell = getInfo and select(11, getInfo(id))
+        d.ahDeposits[id] = { s = sell, d = one, n = at.count > 1 and at.count or nil,
+                             dn = at.count > 1 and stack or nil, c = commodity and 1 or nil,
+                             t = time(), v = build, npc = npc }
+        measured = measured + 1
+        if not example and (sell or 0) > 0 then
+          example = "item " .. id .. ": a vendor pays " .. sell .. "c, deposit for one at 2/8/24 h "
+            .. tostring(one[1]) .. "/" .. tostring(one[2]) .. "/" .. tostring(one[3]) .. "c"
+        end
+      else
+        none = none + 1
+      end
+    end
+  end
+  ns.log("deposits", "auction house open" .. (npc and (" (npc " .. npc .. ")") or "") .. ": measured " .. measured
+    .. " kinds of item in your bags, " .. fresh .. " measured in the last 3 days, " .. none
+    .. " the game gave no deposit for (soulbound, quest items...)" .. (example and ("; e.g. " .. example) or ""))
+end
+
+local function recordInvoices()
+  if not (GetInboxNumItems and GetInboxInvoiceInfo) then return end
+  local d = db()
+  d.ahInvoices = d.ahInvoices or {}
+  local build = GetBuildInfo and select(2, GetBuildInfo())
+  local new = 0
+  for i = 1, (GetInboxNumItems() or 0) do
+    local ok, kind, item, _, bid, buyout, deposit, cut, _, _, count = pcall(GetInboxInvoiceInfo, i)
+    if ok and kind == "seller" and item then
+      -- the same item sold twice at the same price looks the same: kept once, which is all the checks need
+      local key = item .. "|" .. (bid or 0) .. "|" .. (deposit or 0) .. "|" .. (cut or 0) .. "|" .. (count or 1)
+      if not d.ahInvoices[key] then
+        d.ahInvoices[key] = { item = item, bid = bid, buyout = buyout, dep = deposit, cut = cut, n = count,
+                              t = time(), v = build }
+        new = new + 1
+      end
+    end
+  end
+  local keys = {}
+  for k in pairs(d.ahInvoices) do keys[#keys + 1] = k end
+  if #keys > INVOICES_KEPT then
+    table.sort(keys, function(a, b) return (d.ahInvoices[a].t or 0) > (d.ahInvoices[b].t or 0) end)
+    for j = INVOICES_KEPT + 1, #keys do d.ahInvoices[keys[j]] = nil end
+  end
+  if new > 0 then
+    ns.log("sale mails", new .. " new \"Auction successful\" mail(s): the sale price, the deposit back and the cut saved")
+  end
+end
+
 -- Item checks: the app lists item ids in Checks.lua (ForeverMoneyBridge_Checks). What your own game client says
 -- about each (sell price, quality, levels, stack size, binding) is the ground truth the app's item data is
 -- verified against. Uncached items are fetched from the server; GET_ITEM_INFO_RECEIVED fires when they arrive.
@@ -585,7 +718,9 @@ f:RegisterEvent("SKILL_LINES_CHANGED")
 f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 f:RegisterEvent("LOOT_OPENED")
 f:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-for _, e in ipairs({ "BAG_UPDATE_DELAYED", "LOOT_READY", "LOOT_CLOSED", "CHAT_MSG_LOOT" }) do pcall(f.RegisterEvent, f, e) end
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "LOOT_READY", "LOOT_CLOSED", "CHAT_MSG_LOOT", "MAIL_INBOX_UPDATE" }) do
+  pcall(f.RegisterEvent, f, e)
+end
 for e in pairs(BUSY) do pcall(f.RegisterEvent, f, e) end    -- some may not exist in this client
 f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
   if event == "ADDON_LOADED" then
@@ -606,6 +741,12 @@ f:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
   elseif BUSY[event] then
     busy[BUSY[event]] = (event:find("_SHOW$") or event:find("_OPENED$")) and true or nil
     if event == "MERCHANT_SHOW" then ns.try("vendor prices", recordMerchant) end
+    if event == "AUCTION_HOUSE_SHOW" then          -- a second later, once the auction house frame is up
+      if C_Timer then C_Timer.After(1, function() ns.try("AH deposits", measureDeposits) end)
+      else ns.try("AH deposits", measureDeposits) end
+    end
+  elseif event == "MAIL_INBOX_UPDATE" then
+    ns.try("sale mails", recordInvoices)
   elseif event == "LOOT_OPENED" then
     if not windowOpen then windowAt = GetTime() end
     windowOpen = true
