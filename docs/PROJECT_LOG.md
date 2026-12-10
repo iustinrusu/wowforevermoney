@@ -900,6 +900,23 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-10 AH deposit and cut on Forever (checklist B3, `docs/plans/uncounted-costs.md`):
+  - Forever's client table AuctionHouse (wago.tools, build 1.60.1.71346): faction auction houses have DepositRate 5
+    and ConsignmentRate 5. The 5% consignment is the AH cut the app uses (setting `ah_cut` 0.05), now confirmed by
+    Forever data. The neutral Blackwater AH has 25 and 15%.
+  - Classic Era 1.15.9.71313 and retail 12.1.7.71401 have the same numbers, though their listing times differ. So
+    the table is a rate, not the deposit: the duration multiplier is in the game's code.
+  - TSM's Forever code: listing times on Forever are 2, 8 and 24 hours (`AuctionHouse.DURATION_HOURS`, the same as
+    Vanilla's). TSM gets every deposit by asking the game (`C_AuctionHouse.CalculateItemDeposit` /
+    `CalculateCommodityDeposit`), with no formula of its own.
+  - TSM's saved accounting (`csvExpired`, `csvCancelled`, `csvExpense`) has no deposits.
+  - Icy Veins (8 and 12 Nov 2026): the minimum deposit was 1 silver a listing from launch. Blizzard moved it to 1
+    copper with the 17 Nov maintenance.
+  - Guides give 5/20/60% of the vendor price for 2/8/24 h, refunded on a sale. They call it the WoW Classic rule, and
+    it is not checked in Forever: never use it as fact.
+  - TSM's realm data on Forever has only `minBuyout`, `numAuctions` (listings, not units), `marketValueRecent` and
+    `marketValue`. Nothing tells how deep the cheap listings go.
+
 - 2026-12-09 Client build 1.60.1.71346 (between 6 and 9 Dec), against 71309: the client item table (ItemSparse) changes
   only 12 items, none added. Six Forever-only items sell to a vendor for 50s instead of 2g 50s (buy 2g, was 10g):
   Lich's Index Finger 273125, Golem Heart 273127, Maker's Spark 273128, Essence of Anarchy 273129, Undeath Engine
@@ -1244,6 +1261,21 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** Checklist B3, the costs the profits don't count, as a proposal (`docs/plans/uncounted-costs.md`).
+  Nothing is built: the method is the user's call. Facts found are under Verified facts. Worked out on the real data
+  (scratch scripts, not committed):
+  - The deposit only bites on listings that don't sell (it is refunded on a sale). With TSM's sale rate, that costs
+    deposit x (1/r - 1) a sale.
+  - At the guides' 24 h rate (60% of the vendor price), 230 of 1,156 profitable AH crafts and flips become losses,
+    and 2,601 of 7,041 items now sold on the AH would be worth more at a vendor. At 5%: 23 and 557. So the measured
+    deposit decides a lot, and the proposal has the addon measure it in game.
+  - Buying several of an ingredient (a ramp from the lowest listing to TSM's recent average over the cheapest 15%):
+    +0 to 73s a craft on the top rows.
+  - Recipe learning: Blue Suede Bracers' 30g pattern takes 8 days to pay back. Everything else in the top rows pays
+    back within about a day.
+  - Spotted on the way, not B3: a 9 Dec Forever hotfix cut the materials of 150+ recipes. `wfm/hotfix.py` decodes
+    only the item tables, not SpellReagents.
 
 - **2026-12-09** (third part) In-game checks from before a patch (Decisions; the user: "Yes, fix it here").
   `wfm/gamedata.py`: `patch_changes` (two builds' ItemSparse.csv, the six checked fields), `earlier_build`,
