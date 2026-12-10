@@ -184,7 +184,9 @@ your share, so an hour of them would flood it (point 4).
     a thought (the user decides): the same steady rule for object rows.
   - **Mount Hyjal herbs 27g 69s -> 29g 04s an hour**: the Marefoil node's own page adds Dreamfoil (0.93 a gather) and
     Death Lotus (1 in 16, 7g 71s), but drops Marefoil from 1.81 to 0.88 a gather: node pages give no stack sizes and
-    its bigger sample wins (checklist A4). So the row is still low.
+    its bigger sample wins (checklist A4). Fixed the same day (the user: "Yes, fix it here"): the item page's average
+    stack is used, Marefoil 1.81 a gather again; on the afternoon's prices the row is 27g 23s -> 29g 26s an hour.
+    Dreamfoil and Death Lotus still count one each until their pages are read again.
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath

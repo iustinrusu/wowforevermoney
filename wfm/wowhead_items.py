@@ -287,10 +287,11 @@ def _add(out: dict, sid: int, item: int, r: dict, info: dict, read: str) -> None
     s = out.setdefault(sid, {'id': sid, 'name': info.get('name', ''), 'min_level': info.get('minlevel'),
                              'max_level': info.get('maxlevel'), 'zones': info.get('location') or [],
                              'classification': info.get('classification'), 'looted': 0, 'items': {}, 'counts': {},
-                             'read': read, 'complete': False})
+                             'stacks': {}, 'read': read, 'complete': False})
     s['looted'] = max(s['looted'], r['outof'])
     s['items'][item] = r['count'] / r['outof'] * avg_stack(r)
     s['counts'][item] = (r['count'], r['outof'])
+    s['stacks'][item] = avg_stack(r) if r.get('stack') else None     # None: the page gave no stack sizes
     s['read'] = min(s['read'], read)                 # the oldest page behind this source
 
 
@@ -301,19 +302,36 @@ def _bigger_samples(s: dict, old: dict, capped: bool) -> None:
     whatever its size. An item only the item pages list is added when their sample is the bigger one, or when the own
     page's tab was cut at MAX_ROWS (it may just not show that far); else the own page's bigger sample, which never saw
     it, stands. s['from_item_pages']: the items taken from item pages; s['own_looted']: the loots the own page counts
-    (s['looted'] becomes the biggest sample behind any item)."""
+    (s['looted'] becomes the biggest sample behind any item).
+
+    Stack sizes (2026-12-10, the user: "Yes, fix it here"): a node's own page gives no stack sizes (the Marefoil node,
+    object 566788: Marefoil in 323 of 368 gathers, no spread), while the item page's row for the node does (304 of 348,
+    1-3 each, 2.07 on average). The bigger sample sets how often the item comes; when that page gives no stack sizes
+    and the other does, the other's average stack is used: 323 / 368 x 2.07 = 1.81 a gather, not 0.88.
+    s['stacks_from_other']: the items whose stack sizes come from the other page."""
     s['own_looted'] = s['looted']
-    taken = set()
+    taken, restacked = set(), set()
+    mine_stacks, old_stacks = s.setdefault('stacks', {}), old.get('stacks') or {}
     for item, (count, outof) in (old.get('counts') or {}).items():
         mine = s['counts'].get(item)
         if (mine and outof > mine[1]) or (not mine and (outof > s['looted'] or capped)):
             s['items'][item] = old['items'][item]
             s['counts'][item] = (count, outof)
             taken.add(item)
+            if mine and old_stacks.get(item) is None and mine_stacks.get(item) is not None:
+                s['items'][item] = count / outof * mine_stacks[item]      # the item page's rate, the own page's stacks
+                restacked.add(item)
+            else:
+                mine_stacks[item] = old_stacks.get(item)
+        elif mine and mine_stacks.get(item) is None and old_stacks.get(item) is not None:
+            s['items'][item] = mine[0] / mine[1] * old_stacks[item]       # the own page's rate, the item page's stacks
+            mine_stacks[item] = old_stacks[item]
+            restacked.add(item)
     if taken:
         s['looted'] = max(s['looted'], max(s['counts'][i][1] for i in taken))
         s['read'] = min(s['read'], old.get('read') or s['read'])
     s['from_item_pages'] = taken
+    s['stacks_from_other'] = restacked
 
 
 def _sources(data: dict, item_tabs: tuple[str, ...] | None, kind: str, own_section: str,

@@ -46,8 +46,9 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       (2026-12-10, session 14: the first one, the Marefoil node 566788 in Mount Hyjal: 368 gathers, Dreamfoil 341,
       Marefoil 323, Stranglevine 45, Death Lotus 23. Found: a node page's rows give no stack sizes, and its sample
       beats the item page's (368 against 348), so Marefoil now counts 0.88 a gather where the Marefoil page said 1-3
-      each (1.81 a gather); Dreamfoil likely the same. Before more node pages: keep an item page's average stack where
-      the node page has none (`wowhead_items._bigger_samples`), the user decides.)
+      each (1.81 a gather); Dreamfoil likely the same. Fixed the same day (the user: "Yes, fix it here"): where the
+      bigger sample gives no stack sizes, the other page's average stack is used; Marefoil 1.81 a gather again. Left:
+      Dreamfoil and Death Lotus on this node count one each until their pages, read 2026-11-14, are read again.)
 - [ ] A5. Mobs' own pages, so mob farming counts every drop (coins, gray items, gear), not only materials.
       (2026-12-10, session 14: 4 more, the Silithus Twilight camps: Twilight Stonecaller 16g 50s an hour (10g 53s
       steady), Twilight Master 12g 74s, Twilight Overlord 12g 20s, Twilight Flamereaver 10g; 472-806 kills each;

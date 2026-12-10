@@ -24,6 +24,15 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-10 Where the page with the bigger sample gives no stack sizes, the other page's average stack is used (the
+  user: "Yes, fix it here").** Since 2026-12-06 each drop's rate comes from whichever page counts more loots of the
+  source (a mob's or node's own page, or the item's page). A node's own page gives no stack sizes, so the Marefoil
+  node's page (Marefoil in 323 of 368 gathers) beat the Marefoil page (304 of 348, 1-3 each, 2.07 on average) and
+  counted one herb a gather: 0.88 instead of 1.81. Now (`wowhead_items._add`, `_bigger_samples`): how often an item
+  comes still follows the bigger sample, and when that page gives no stack sizes and the other does, the other's
+  average stack is used (both ways round); `stacks_from_other` names those items, and the row's details mark them
+  "stack sizes: other page" (hover explains). Where no page gives stack sizes, the count stands as before (one each).
+
 - **2026-12-10 The costs the profits didn't count (checklist B3; the user: "Yes, as proposed", every recommended
   option in `docs/plans/uncounted-costs.md`).**
   - Deposits lost on listings that don't sell count wherever an AH sale is valued, in `Engine.sell_value`. So
@@ -1361,6 +1370,19 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (fourth part) Stack sizes from the other page (Decisions; the user: "Yes, fix it here", after reading
+  session 14 found the Marefoil node undercounted). `wfm/wowhead_items.py`: `_add` keeps each row's average stack
+  (`stacks`, None when the page gives none), `_bigger_samples` uses the other page's where the winner has none
+  (`stacks_from_other`). `wfm/engine.py`: node items, mob drops and object contents carry `stacks_other_page`;
+  `web/app.js`: `stackPill`, a "stack sizes: other page" pill with a plain explanation on hover. Tests: 3 new in
+  `tests/test_wowhead_items.py` (the Marefoil case worked by hand, the reverse, both pages or neither); 614 pass. On
+  today's prices, old merge against new in one run: one row changes, Mount Hyjal herbs 27g 23s -> 29g 26s an hour
+  (the Marefoil node 1.81 Marefoil a gather, 2g 18s a node); no mob or object row moves (mob pages give stack sizes).
+  Still counted one each, no page giving their stack sizes for this node: Dreamfoil (0.93 a gather) and Death Lotus,
+  whose pages were read on 2026-11-14, before the node had Forever gathers: re-read them first next session. The app
+  (it had stopped at 10:24) started again on the new code: the row's details show "Marefoil ×1.81" with the pill, no
+  console errors.
 
 - **2026-12-10** (third part) Wowhead reading session 14 (to-do C1, started from another session). 20 pages, 2
   minutes apart, no block: the Marefoil herb node (object 566788), the reading queue's top 18 and one pool, Floating

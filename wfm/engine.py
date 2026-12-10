@@ -1634,7 +1634,8 @@ class Engine:
             drops = sorted(({'item_id': i, 'name': self.name(i), 'per_kill': round(c, 4), 'value': value_of(i),
                              'count': m['counts'][i][0], 'looted': m['counts'][i][1],
                              'source': 'Everloot' if i in from_everloot else 'Wowhead Forever',
-                             'item_page': i in from_item_pages}
+                             'item_page': i in from_item_pages,
+                             'stacks_other_page': i in (m.get('stacks_from_other') or set())}
                             for i, c in m['items'].items()),
                            key=lambda d: -d['per_kill'] * d['value'])
             for d in drops:
@@ -1799,6 +1800,8 @@ class Engine:
                               'forever_share': round(1 - classic_value / value, 3) if value > 0 else 0.0,
                               'forever_looted': (fy or {}).get('looted', 0),
                               'forever_complete': bool((fy or {}).get('complete')),
+                              # stack sizes from the item's page where the node's own page gives none (wowhead_items)
+                              'stacks_other': set((fy or {}).get('stacks_from_other') or ()),
                               'small_sample': bool(fy and fy.get('small_sample'))})
         activity = (getattr(self.w, 'profile', None) or {}).get('activity')
         level = int(self.s.get('level') or 0)
@@ -1867,7 +1870,8 @@ class Engine:
                                        'forever_looted': n['forever_looted'], 'forever_complete': n['forever_complete'],
                                        'gathers_per_node': n['uses'],
                                        'items': sorted(({'item_id': i, 'name': self.name(i), 'per_node': round(c, 2),
-                                                         'value': n['worth'][i], 'source': n['sources'].get(i, 'classic')}
+                                                         'value': n['worth'][i], 'source': n['sources'].get(i, 'classic'),
+                                                         'stacks_other_page': i in n['stacks_other']}
                                                         for i, c in n['items'].items()),
                                                        key=lambda x: -x['per_node'] * x['value'])[:6]}
                                       for n in sp['nodes'][:10]],
@@ -1946,7 +1950,8 @@ class Engine:
                 doable, needs = False, f'Level {int(zl) - skinning.LEVEL_REACH}+ (most mobs here are level {int(zl)}+; you are {level})'
             contents = sorted(({'item_id': i, 'name': self.name(i), 'per_open': round(c, 4), 'value': worth[i],
                                 'count': y['counts'][i][0], 'opened': y['counts'][i][1],
-                                'item_page': i in (y.get('from_item_pages') or set())}
+                                'item_page': i in (y.get('from_item_pages') or set()),
+                                'stacks_other_page': i in (y.get('stacks_from_other') or set())}
                                for i, c in y['items'].items()), key=lambda d: -d['per_open'] * d['value'])
             if hourly:
                 for d in contents:

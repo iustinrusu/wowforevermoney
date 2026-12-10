@@ -64,7 +64,10 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   items 184 -> 195 of 3,083, dropped by mobs 117 -> 123, herbs 23 -> 24, objects 43 -> 49, skinned 25 -> 26. Found: the
   node page's rows have no stack sizes (the reader keeps none for them), and its 368 gathers beat the Marefoil item
   page's 348, so Marefoil counts 0.88 a gather where the item page said 1-3 each (1.81 a gather): an undercount (A4).
-  Results in `docs/plans/mob-farming-review.md`. Next: the queue from the top (High Councillor's Boots 10137, Scroll of
+  Fixed the same day: the other page's average stack is used where the bigger sample gives none (1.81 again).
+  Results in `docs/plans/mob-farming-review.md`. Next: first re-read Dreamfoil 13463 and Death Lotus 248822 (read
+  2026-11-14, before the Marefoil node had Forever gathers: their "Gathered from" rows give its stack sizes), then
+  the queue from the top (High Councillor's Boots 10137, Scroll of
   Strength IV 10310, Libram of Constitution 11733, Sandworm Meat 20424, Sapphiron's Scale Boots 13070, Ankh of Life
   1713, ...), one pool page (e.g. 186283 Shipwreck Debris).
 - Session 13 (2026-12-09, the user: "Reading session 13"): 20 pages, 2 minutes apart, no block. The reading queue's

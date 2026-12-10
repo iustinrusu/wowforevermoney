@@ -143,6 +143,47 @@ class TableTests(unittest.TestCase):
         self.assertNotIn(CLOTH, mob['items'])
         self.assertEqual((mob['from_item_pages'], mob['looted'], mob['own_looted']), (set(), 617, 617))
 
+    def test_a_node_page_without_stack_sizes_keeps_the_item_pages_average_stack(self):
+        """2026-12-10: the Marefoil node's own page (Marefoil in 323 of 368 gathers, no stack sizes) beat the Marefoil
+        page (304 of 348, 1-3 each) and the node fell from 1.81 Marefoil a gather to 0.88."""
+        HERB, NODE, OTHER = 248823, 566788, 13463
+        data, _, _ = wi.merge({}, {
+            str(HERB): page('Marefoil', {'gathered-from-object': {'kind': 'object', 'rows': [
+                row(NODE, 304, 348, stack={'1': 29.934, '2': 33.553, '3': 36.513})]}}, read='2026-12-09'),
+            f'object={NODE}': page('Marefoil', {'herbalism': {'kind': 'item', 'rows': [
+                row(OTHER, 341, 368), row(HERB, 323, 368)]}}, read='2026-12-10')})
+        node = wi.object_yields(data)[NODE]
+        # 1 x 29.934% + 2 x 33.553% + 3 x 36.513% = 2.066 each; 323 / 368 = 0.878 of gathers: 1.81 a gather
+        self.assertAlmostEqual(node['items'][HERB], 323 / 368 * 2.06579, places=4)
+        self.assertEqual(node['counts'][HERB], (323, 368))              # how often: still the bigger sample
+        self.assertEqual(node['stacks_from_other'], {HERB})
+        self.assertEqual(node['from_item_pages'], set())
+        self.assertAlmostEqual(node['items'][OTHER], 341 / 368)          # no page gives its stacks: as counted
+        self.assertIsNone(node['stacks'][OTHER])
+
+    def test_an_item_page_without_stack_sizes_keeps_the_own_pages_average_stack(self):
+        ESSENCE = 7080
+        data, _, _ = wi.merge(self.data, {
+            str(ESSENCE): page('Essence of Water', {'dropped-by': {'kind': 'npc', 'rows': [
+                row(MOB_A, 43, 398, name='Mob A')]}}),
+            f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'rows': [
+                row(ESSENCE, 12, 75, stack={'1': 50, '2': 50})]}})})
+        mob = wi.mob_drops(data)[MOB_A]
+        self.assertAlmostEqual(mob['items'][ESSENCE], 43 / 398 * 1.5)    # the item page's rate, 1.5 each
+        self.assertEqual(mob['counts'][ESSENCE], (43, 398))
+        self.assertEqual(mob['from_item_pages'], {ESSENCE, CLOTH})
+        self.assertEqual(mob['stacks_from_other'], {ESSENCE})
+
+    def test_stack_sizes_on_both_pages_or_neither_change_nothing(self):
+        mob_page = page('Mob A', {'drops': {'kind': 'item', 'rows': [row(CLOTH, 300, 1000, stack={'1': 100})]}})
+        mob = wi.mob_drops(wi.merge(self.data, {f'npc={MOB_A}': mob_page})[0])[MOB_A]
+        self.assertAlmostEqual(mob['items'][CLOTH], 0.3)                 # its own spread: 1 each, not the 1.25
+        self.assertEqual(mob['stacks_from_other'], set())
+        vein = wi.object_yields(wi.merge(self.data, {f'object={VEIN}': page('Mithril Deposit', {'contains': {
+            'kind': 'item', 'rows': [row(ORE, 290, 300)]}})})[0])[VEIN]
+        self.assertAlmostEqual(vein['items'][ORE], 290 / 300)            # Mithril Ore's page gave none either
+        self.assertEqual(vein['stacks_from_other'], set())
+
     def test_a_drop_the_mobs_cut_page_may_not_show_is_kept_from_the_item_page(self):
         many = [row(30000 + i, 100 - i, 617) for i in range(wi.MAX_ROWS)]   # the tab keeps MAX_ROWS rows at most
         data, _, _ = wi.merge(self.data, {f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'rows': many}})})
