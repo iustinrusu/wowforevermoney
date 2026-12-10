@@ -966,6 +966,17 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-10 (reading session 14) The Marefoil herb node in Mount Hyjal (object 566788), its own Wowhead Forever page:
+  gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45, Death Lotus 23 (one gather in 16). So QuestieDB's
+  Death Lotus source is right, at about 6%. The page's tab is "herbalism"; its rows carry no stack sizes (the Marefoil
+  item page's row for the node does: 1-3, 2.07 on average). Big Iron Fishing Pole comes from Shellfish Traps in
+  Desolace (object 176582): 320 of 21,240 opened. Frostsaber Leather is skinned from five Winterspring Frostsabers
+  (Frostsaber Huntress 1,004 of 2,863 skins). The Silithus Twilight camp mobs: level 59-61, 3,297-4,120 health, 5s 21c
+  to 6s 6c a kill; Runecloth from about 36% of kills (1-3 each), Encrypted Twilight Text from about 20%; their pages
+  also have a Pickpocketing tab (13-21 picks: Heavy Junkbox, Hickory Pipe, potions). Blueprint: Master Forge 273113
+  drops only from Golem Lord Argelmach (Blackrock Depths, 182 of 5,036), Blueprint: Expert Campfire 273101 only from
+  Slavecrusher Grox (npc 258966, 140 of 3,382). Floating Wreckage 180685: no Contains tab, like every pool page so far.
+
 - 2026-12-10 Recipe materials the Forever server changed (Icy Veins, 9 Dec 2026: "Over 150 Crafting Recipes Just Got
   Cheaper in WoW Forever"):
   - Your client's hotfix cache (DBCache.bin of build 71346, written 9 Dec 10:36) has 201 SpellReagents records (table
@@ -1350,6 +1361,24 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (third part) Wowhead reading session 14 (to-do C1, started from another session). 20 pages, 2
+  minutes apart, no block: the Marefoil herb node (object 566788), the reading queue's top 18 and one pool, Floating
+  Wreckage 180685 (no Contains tab: pools stay paused, A3). The pane had been closed, so the tab's storage was empty:
+  reader set up from `tools/wowhead_reader.js` (SHA-256 matched). Batch saved with `tools/receive_batch.py` (33,445
+  characters, SHA-256 d678a90c... matched the tab's). Ids and details: `docs/plans/material-coverage.md` (session 14).
+  Coverage: traded materials with Forever data for every way 118 -> 120 of 346, looted items 184 -> 195, dropped by
+  mobs 117 -> 123, herbs 23 -> 24, objects 43 -> 49, skinned 25 -> 26. Both page sets on the same prices and code (the
+  other session's B3 and server-recipe changes included): mob rows 1,402 -> 1,428 (with a gold an hour 777 -> 783), 214
+  rows changed. Biggest: the four Silithus Twilight mobs from their own pages, 10-16g 50s an hour (8g 67s-11g 17s
+  steady: Encrypted Twilight Text, Runecloth, coins); Shellfish Trap (Desolace) 18s -> 5g 92s an hour, 96% from Big Iron
+  Fishing Pole at one in 66 traps (object rows have no steady/rare split yet); the Frostsabers up by half to double with
+  Frostsaber Leather's skinning counted; Mount Hyjal herbs 27g 69s -> 29g 04s. Found, not fixed: node pages give no
+  stack sizes, so the Marefoil node's bigger sample counts Marefoil 0.88 a gather where its item page said 1.81
+  (checklist A4). Results: `docs/plans/mob-farming-review.md`. New: `tools/compare_pages.py`, the before/after run
+  (one World, only the pages swapped; never writes data/), so the next session needn't rewrite it. No other code
+  changed; no downloads. The app (started 09:33, before the other session's 10:07 commits) reloaded the pages by
+  itself: Data health shows 120 of 346 and the queue now starts at High Councillor's Boots.
 
 - **2026-12-10** (second part) Checklist B3 built (Decisions).
   - New `wfm/deposits.py`: `fit`, `Rule.deposit`, `invoices`.

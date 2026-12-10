@@ -166,6 +166,25 @@ your share, so an hour of them would flood it (point 4).
   rules count them; but an hour gives one or two of a single item, so a real hour swings between nothing and double.
   Worth a thought (the user decides): count a drop as steady only from 2 or 3 an hour, or show a range for rows
   that rest on one item.
+- **2026-12-10 Reading session 14 (the Silithus Twilight mobs).** Both page sets run on the same prices and the same
+  code: mob rows 1,402 -> 1,428 (with a gold an hour 777 -> 783); 214 rows changed (204 mob, 8 object, 1 herb, 1
+  skinning). The four Twilight mobs' own pages make them steady farms in one camp: Twilight Stonecaller 16g 50s an hour
+  (10g 53s steady; 472 kills on Wowhead Forever), Twilight Master 12g 74s (11g 17s; 563), Twilight Overlord 12g 20s
+  (10g 16s; 781), Twilight Flamereaver 10g (8g 67s; 806); they were 11s to 1g 9s from item pages. An hour: about 12-15
+  Encrypted Twilight Text (25s each), 41-55 Runecloth (1-3 a drop, from the pages' stack spreads), 5s 21c-6s 6c coins a
+  kill at 58-72 kills (paced by their 3,297-4,120 health). The rest of each total is gear and potions under once an
+  hour. Well below the best steady farms (Black Slayer 66g 93s, Toxic Horror 47g 31s, Ashmane Boar 43g 18s on the
+  same run). Frostsaber Leather's page adds
+  skinning to the five Winterspring Frostsabers (35% of Frostsaber Huntress kills skinned it, 1,004 of 2,863):
+  Huntress 2g 88s -> 5g 17s, Stalker 2g 32s -> 4g 60s, Pride Watcher, Cub; their other drops still rest on 15-27 kills
+  (small sample). Young Diemetradon (Un'Goro) is new at 1g 77s, steady 1g 52s from skinning. Second-guessed:
+  - **Shellfish Trap (Desolace), an object row, 18s -> 5g 92s an hour**: 96% of it is Big Iron Fishing Pole, in 320 of
+    21,240 opened traps (1.5%, a big sample) at 12g 70s; at the assumed 30 traps an hour that is one pole every 2.2
+    hours. Mob rows split steady from rare drops; object rows don't yet, so this one reads like a steady 5g 92s. Worth
+    a thought (the user decides): the same steady rule for object rows.
+  - **Mount Hyjal herbs 27g 69s -> 29g 04s an hour**: the Marefoil node's own page adds Dreamfoil (0.93 a gather) and
+    Death Lotus (1 in 16, 7g 71s), but drops Marefoil from 1.81 to 0.88 a gather: node pages give no stack sizes and
+    its bigger sample wins (checklist A4). So the row is still low.
 
 ## Proposed next steps (the user decides)
 1. **Wowhead reading session, 20 pages** (pace in CLAUDE.md): item pages Breath of Wind (7081), Essence of Undeath

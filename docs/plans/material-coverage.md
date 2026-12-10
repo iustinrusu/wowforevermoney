@@ -44,6 +44,29 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   the market limit and its kill speed, minus what Forever data shows; rare and named mobs (under 5 spawn points in
   QuestieDB) left out. An item without Forever source data: your share of the region's trade in it a day; items only
   dungeon mobs drop are left for the Dungeons view (C4). Read it from the top, skip pages read in the last month.
+- Session 14 (2026-12-10, to-do C1, started from another session): 20 pages, 2 minutes apart, no block. First object
+  566788, the Marefoil herb node in Mount Hyjal: gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45,
+  Death Lotus 23 (one gather in 16); its tab is called Herbalism, not Contains (the importer reads both). Then the
+  reading queue's top 18 (it had changed since 12-09 with the prices): items 18414 Pattern: Belt of the Archmage, 273113
+  Blueprint: Master Forge, 10309 Scroll of Agility IV, 19268 Ace of Elementals, 9187 Elixir of Greater Agility, 15272
+  Razor Axe, 15271 Colossal Great Axe, 15422 Frostsaber Leather, 6367 Big Iron Fishing Pole, 273101 Blueprint: Expert
+  Campfire, 6046 Plans: Steel Weapon Chain, 15257 Shin Blade, 10249 Master's Cloak, 13018 Executioner's Cleaver; npcs
+  15201 Twilight Flamereaver, 11883 Twilight Master, 15213 Twilight Overlord, 11882 Twilight Stonecaller. One pool,
+  object 180685 Floating Wreckage (not checked before): no Contains tab (A3 stays paused). The pane had been closed, so
+  the tab's storage was empty: reader set up from the file (SHA-256 3a63f75e... matched), `wfm_go3` written again;
+  `wfm_pages` held only this session's pages. Batch saved with `tools/receive_batch.py` (33,445 characters, SHA-256
+  d678a90c... matched the tab's), kept as `wfm_pages_saved_014`; `wfm_pages` NOT cleared. Pages: 231 items, 9 objects,
+  49 npcs. Still no Forever data on Wowhead (re-read later): Pattern: Belt of the Archmage's mob drops (its only Forever
+  source is Knot Thimblejack's Cache in Dire Maul, 10 of 417), Elixir of Greater Agility's (one row, Batrider
+  Pele'keiki, with no loots behind it: -1 of 0, set aside), Shin Blade's and Executioner's Cleaver's containers,
+  Executioner's Cleaver's disenchanting. The four Twilight mobs' pages also have Pickpocketing tabs (13-21 picks):
+  saved, not used by the app. Coverage: traded materials with Forever data for every way 118 -> 120 of 346, looted
+  items 184 -> 195 of 3,083, dropped by mobs 117 -> 123, herbs 23 -> 24, objects 43 -> 49, skinned 25 -> 26. Found: the
+  node page's rows have no stack sizes (the reader keeps none for them), and its 368 gathers beat the Marefoil item
+  page's 348, so Marefoil counts 0.88 a gather where the item page said 1-3 each (1.81 a gather): an undercount (A4).
+  Results in `docs/plans/mob-farming-review.md`. Next: the queue from the top (High Councillor's Boots 10137, Scroll of
+  Strength IV 10310, Libram of Constitution 11733, Sandworm Meat 20424, Sapphiron's Scale Boots 13070, Ankh of Life
+  1713, ...), one pool page (e.g. 186283 Shipwreck Debris).
 - Session 13 (2026-12-09, the user: "Reading session 13"): 20 pages, 2 minutes apart, no block. The reading queue's
   top 19: items 287014 Krol'dok Warplate Pauldrons, 252891 Pattern: Living Crown, 3819 Wintersbite, 252888 Pattern:
   Blue Suede Bracers, 18296 Marksman Bands, 15256 Massacre Sword, 18363 Frost Shock and You, 248823 Marefoil, 15278
@@ -165,6 +188,8 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   in `wfm_pages_saved_00N` (special characters as \u escapes), start `python tools/receive_batch.py <file>`, set the
   tab's `location.href` to `http://127.0.0.1:8799/#` + the encoded batch (a fetch from the Wowhead page to this PC is
   blocked, a navigation is not), check the printed SHA-256 against the tab's, import, clear `wfm_pages`.
+  Back up `data/wowhead_forever_items.json` before the import; after it, `python tools/compare_pages.py <the backup>`
+  shows what changed on the same prices (since session 14).
 
 ## Order to work in (decided with the user, 2026-11-14)
 The user's goal: all the Forever data, the only way to accurate numbers. Reading the top of the queue covers most of

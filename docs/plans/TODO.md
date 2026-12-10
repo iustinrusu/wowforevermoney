@@ -102,8 +102,11 @@ C1. [ ] (in progress: the top 100 and the 4 skinning items done 2026-11-20; 2 mi
        Stonescale Eel Swarm (still no pool loot); found Forever disenchant counts on item pages (checklist B15).
        2026-12-09, session 13: the queue's top 19 (patterns, world-drop weapons, Marefoil, Sky Shadow), Firefin
        Snapper School (still no pool loot); the app had frozen on the new client build's hotfix cache, fixed.
-       Next: object 566788 (the Marefoil node), the reading queue from the top, and one pool page; see the plan's
-       Progress section)
+       2026-12-10, session 14: the Marefoil node (Death Lotus on 1 gather in 16; its page has no stack sizes), the
+       queue's top 18 (four Silithus Twilight mobs, world-drop gear, patterns, Frostsaber Leather, Big Iron Fishing
+       Pole), Floating Wreckage 180685 (still no pool loot).
+       Next: the reading queue from the top (High Councillor's Boots, Scroll of Strength IV, ...) and one pool page;
+       see the plan's Progress section)
        **Forever source data for every material** (fixes "some skins not counted", pool loot, mob drops, node
        yields; the user's top priority for data accuracy, 2026-11-14): `docs/plans/material-coverage.md`. Work in the
        order at the top of that file: other Forever data sources, the item-page data format, 5 top pages a session

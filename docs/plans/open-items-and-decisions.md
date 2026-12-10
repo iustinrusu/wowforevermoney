@@ -30,7 +30,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       Pearl 5500; 20 read on 2026-11-15).
 - [x] A2. (done 2026-11-20: "some skins not counted" is gone from all 40 skinning spots) The 4 skinning items left:
       Black Whelp Scale (7286), Worn Dragonscale (8165), Green Dragonscale (15412), Chimera Leather (15423).
-- [ ] A3. (2026-12-09, session 13: Firefin Snapper School 180657, not checked before, no Contains tab either.)
+- [ ] A3. (2026-12-10, session 14: Floating Wreckage 180685, not checked before, no Contains tab either.)
+      (2026-12-09, session 13: Firefin Snapper School 180657, not checked before, no Contains tab either.)
       (2026-12-07, session 12: Stonescale Eel Swarm 180712, not checked before, no Contains tab either.)
       (2026-12-06, session 11: Floating Debris 180655 again, still no Contains tab: still paused.)
       (2026-11-28, session 9: Floating Wreckage 180662 checked, no Contains tab either: still paused; check one
@@ -42,7 +43,15 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       26 fishing-pool object pages, debris and wreckage first (list in the plan, step 3). Answers whether floating
       debris is where most of the fishing gold is (the user's hunch).
 - [ ] A4. Each herb and ore node's own page, so node values have no Classic parts left.
+      (2026-12-10, session 14: the first one, the Marefoil node 566788 in Mount Hyjal: 368 gathers, Dreamfoil 341,
+      Marefoil 323, Stranglevine 45, Death Lotus 23. Found: a node page's rows give no stack sizes, and its sample
+      beats the item page's (368 against 348), so Marefoil now counts 0.88 a gather where the Marefoil page said 1-3
+      each (1.81 a gather); Dreamfoil likely the same. Before more node pages: keep an item page's average stack where
+      the node page has none (`wowhead_items._bigger_samples`), the user decides.)
 - [ ] A5. Mobs' own pages, so mob farming counts every drop (coins, gray items, gear), not only materials.
+      (2026-12-10, session 14: 4 more, the Silithus Twilight camps: Twilight Stonecaller 16g 50s an hour (10g 53s
+      steady), Twilight Master 12g 74s, Twilight Overlord 12g 20s, Twilight Flamereaver 10g; 472-806 kills each;
+      Encrypted Twilight Text, Runecloth and 5-6s coins a kill. 49 mob pages in all.)
       (2026-11-28, session 10: 6 more, Entropic Beast and Horror, Scorching Elemental, Living Blaze, Greater Obsidian
       Elemental, Black Slayer; 41 mob pages in all. Mob farming now ranks by steady drops: `docs/plans/mob-farming-review.md`.)
       (2026-11-28, session 9: 5 more, the reading queue's top mobs: Plague Monstrosity 50g an hour (was 0.48g),
