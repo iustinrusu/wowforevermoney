@@ -85,7 +85,10 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
   - Server-changed rows can reach Top picks: it is Forever's own data, newer than the game files, and ForeverRecipes
     confirms all 181.
   - Not done: the 11 records for spells that aren't recipes here (`other_creates` keeps the game files' list), and
-    the cache's SpellEffect records (what a recipe makes and how many: 1,558 valid records) are not checked yet.
+    the cache's SpellEffect records (what a recipe makes and how many: 1,558 valid records) are not decoded. 20 of
+    them are recipes' create-item effects (Transmute: Arcanite, Black Silk Pack, ...). Each still holds the game
+    files' product id and a count of 1, found by searching the bytes rather than with a checked layout, so the
+    recipes' outputs most likely didn't change.
 
 - **2026-12-09 A check your client made before a patch loses only what the patch changed, and is checked again (the
   user: "Yes, fix it here").** Before: an in-game check beat every other source and counted as fresh for 7 days, so
