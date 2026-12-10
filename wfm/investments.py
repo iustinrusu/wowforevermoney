@@ -11,6 +11,7 @@ import statistics
 import time
 from pathlib import Path
 
+from . import demand
 from .paths import DATA
 from .pricing import ah_buy, ah_sell, liquidity
 
@@ -117,7 +118,7 @@ def progression(cloth: list[dict], prices: dict, first_snapshot: dict[int, float
 
 
 def build(curated: dict, items: dict, recipes: list, prices: dict, series_of, watchlist, cut: float,
-          basis: str = 'min_buyout', now: float | None = None) -> dict:
+          basis: str = 'min_buyout', now: float | None = None, demand_ctx: dict | None = None) -> dict:
     """Everything the Investments tab shows. series_of(item_id) returns our price history snapshots, oldest first."""
     now = now or time.time()
     entries, dropped = check_names(curated.get('items', []), items)
@@ -136,7 +137,8 @@ def build(curated: dict, items: dict, recipes: list, prices: dict, series_of, wa
         flags = list(buy.flags) if buy else ['no_sales_data']
         if sell:
             flags += [f for f in sell.flags if f not in flags]
-        tr = trend(series_of(iid))
+        series = series_of(iid)
+        tr = trend(series)
         if tr is None or tr['short']:
             flags.append('short_history')
         if p and p.get('regionSalePercent', 0) < SLOW_SALE_RATE:
@@ -155,7 +157,8 @@ def build(curated: dict, items: dict, recipes: list, prices: dict, series_of, wa
             'sale_rate': p.get('regionSalePercent'),
             'vs_market': (p['minBuyout'] / market - 1) if p.get('minBuyout') and p.get('numAuctions') and market else None,
             'vendor_sell': it.sell_price, 'downside': downside(buy.value if buy else None, it.sell_price),
-            'trend': tr, 'used_in_count': len(names), 'used_in': names[:12],
+            'trend': tr, 'demand': demand.compare(demand.per_day(series), demand_ctx),
+            'used_in_count': len(names), 'used_in': names[:12],
             'watching': iid in watch, 'flags': flags, 'long_term': long_term,
             'vs_long_term': (buy_v / long_term - 1) if buy_v and long_term else None,
             'score': invest_score(buy_v, long_term, p, e.get('risk', '')),

@@ -24,6 +24,23 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-10 Demand trends (strategy item 9; the user chose "Strategy features"; built first because the phase
+  tracker (4) and peak-and-fade items (5) build on it).** `wfm/demand.py`. An item's region sold a day (TSM) over the
+  last 7 days of history against the week 3-4 weeks earlier (2-3 when the history is shorter), each week the median
+  of its days (at least 2), and against the 7 days before (still rising or turned). Set against the typical item (the
+  median change of every item selling 5+ a day in one of the weeks), because the whole region sells more as the server
+  fills and more players run TSM: selling more = at least 1.5 times as well as the typical item, selling less = at
+  most 2/3 as well; under 5 a day in both weeks: no call. The region's average sale price beside it gives the likely
+  reason (more sold dearer = more demand; cheaper = more supply; fewer dearer = scarcer; fewer cheaper = less demand;
+  a move under 10% = the same price). Lists ranked by gold a day gained or lost beyond the typical change (price now
+  x (sold now - sold then x the typical change)), so a cheap item's big percentage can't top them. Region numbers are
+  the same on every realm, so the starter history counts. Why medians and the typical item: see Verified facts
+  (2026-12-10, TSM's region sold a day). Alternatives weighed: the total sold a day as the baseline (it grew 48%, the
+  gold traded 2.8x, both driven by endgame items, so it would call most items falling); TSM's region sale price alone
+  (it moves slowly). Shown: Market tab "Demand trends" (selling more / less, filters as Biggest markets), a "Demand
+  trend" signal in the item's Market sentiment (a sixth signal, so a few labels can change), and a line under the
+  Investments tab's sold a day. Not yet: alerts when a trend turns (with items 4 and 5).
+
 - **2026-12-10 Where the page with the bigger sample gives no stack sizes, the other page's average stack is used (the
   user: "Yes, fix it here").** Since 2026-12-06 each drop's rate comes from whichever page counts more loots of the
   source (a mob's or node's own page, or the item's page). A node's own page gives no stack sizes, so the Marefoil
@@ -975,6 +992,15 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-10 TSM's region numbers in our price history (16 days with scans, 13 Nov-10 Dec): region sold a day
+  changes once a day (every busy item's value changes at one snapshot each morning, 06:00-12:00 UTC) and moves a
+  median 23-26% from one day to the next even for items that sell 100+ or 1,000+ a day, so it is a short-window
+  count, not a 14-day average. The region sale price barely moves day to day (median 0.1%): a long average. Over the
+  four weeks the typical item (median of 3,021) sold 39% more, the region's total sold a day 48% more and its gold
+  traded 2.8 times as much: endgame goods surged (Mooncloth 4.5 -> 120 a day, Arcanite Bar 16 -> 138, Black Lotus
+  31 -> 212, Elixir of the Mongoose 22 -> 551, flasks from under 1 to 14-44) while low-level goods fell (Wool Cloth
+  11,261 -> 6,873, Copper Ore 5,118 -> 3,439). The server is reaching level 60.
+
 - 2026-12-10 (reading session 14) The Marefoil herb node in Mount Hyjal (object 566788), its own Wowhead Forever page:
   gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45, Death Lotus 23 (one gather in 16). So QuestieDB's
   Death Lotus source is right, at about 6%. The page's tab is "herbalism"; its rows carry no stack sizes (the Marefoil
@@ -1376,6 +1402,19 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-10** (sixth part) Demand trends, strategy item 9 (Decisions). New `wfm/demand.py` (`per_day`, `side`,
+  `choose_then`, `typical`, `context`, `compare`, `extra_gold`, `signal`, `build`, `page`); `History.region_days`
+  (35 days, the day's last value, starter days where yours has none); `/api/demand` (`App._demand_data`, read once a
+  recompute, 1.3 s); `market.build(demand_ctx=)` adds the "Demand trend" signal; `investments.build(demand_ctx=)` a
+  `demand` per row. `web/app.js`: `demandPanel` on the Market tab before Biggest markets, `demandPill` under the
+  Investments sold a day, `waysCell` shared with Biggest markets, `dayText`/`weekText`. Tests: `tests/test_demand.py`
+  (9, worked by hand); 623 pass. On the real history (4-10 Dec against 13-19 Nov, the typical item +39%): 3,021 items
+  compared, 1,009 selling more, 847 less, 1,165 in step. Top gained: Mooncloth 4.5 -> 120 a day (6,809g a day more),
+  Refined Deeprock Salt (you can make it: Salt Shaker), Arcanite Bar (more sold but cheaper: more supply), Cured
+  Rugged Hide, Black Lotus. Top lost: Wool Cloth, two Blueprints, Copper Ore and Bar. All 34 Investments rows have a
+  trend. Checked in the browser pane (the app restarted on the new code): both lists, the filters, Arcanite Bar's
+  sentiment row, 375 px (no sideways scroll); no console errors after the restart.
 
 - **2026-12-10** (fifth part) The AH deposits are measured in game (Verified facts, 2026-12-10 AH deposit): 38
   items, 5/20/60% of the vendor price for 2/8/24 h, the deposit back on all 30 sale mails. Profits count deposits from

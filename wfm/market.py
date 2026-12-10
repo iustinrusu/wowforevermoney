@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import statistics
 
+from . import demand
 from .investments import trend
 from .pricing import liquidity
 
@@ -93,11 +94,15 @@ def sentiment(sigs: list[dict]) -> dict:
     return {'label': label, 'score': total, 'signals_with_data': len(scored), 'signals': len(sigs)}
 
 
-def build(iid: int, item, p: dict | None, series: list[dict], now: float) -> dict:
+def build(iid: int, item, p: dict | None, series: list[dict], now: float, demand_ctx: dict | None = None) -> dict:
     sigs = signals(p, [s for s in series if not s.get('starter')] or series, now)
+    # region sales are the same for every realm, so the starter history counts for the demand trend
+    dem = demand.compare(demand.per_day(series), demand_ctx)
+    if demand_ctx:
+        sigs.append(demand.signal(dem, demand_ctx))
     return {'id': iid, 'name': item.name if item else f'Item {iid}', 'quality': item.quality if item else 1,
             'vendor_sell': item.sell_price if item else 0, 'prices': p or {}, 'series': series,
             'trend_24h': trend(_window(series, now - DAY)), 'trend_7d': trend(_window(series, now - 7 * DAY)),
             'trend_all': trend(series), 'signals': sigs, 'sentiment': sentiment(sigs),
-            'liquidity': liquidity(p), 'generated_at': int(now),
+            'liquidity': liquidity(p), 'generated_at': int(now), 'demand': dem,
             'starter_until': max((s['ts'] for s in series if s.get('starter')), default=None)}

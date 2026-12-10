@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from . import anomalies, audit, classicmobs, coverage
 from . import advisor as advisor_mod
 from . import altplanner as altplanner_mod
+from . import demand as demand_mod
 from . import done as done_mod
 from . import niches as niches_mod
 from . import sniper as sniper_mod
@@ -572,7 +573,7 @@ class App:
         return investments_mod.build(
             investments_mod.load_list(), gd.items if gd else {}, gd.recipes if gd else [], self.world.prices,
             lambda iid: self.history.series(iid, days=KEEP_DAYS), s.get('watchlist'), float(s.get('ah_cut', 0.05)),
-            s.get('sale_price_basis', 'realm'))
+            s.get('sale_price_basis', 'realm'), demand_ctx=self._demand_data()[1])
 
     def markets(self, qs=None) -> dict:
         """Biggest markets (markets.py): every item that sells, ranked by price and market size, with the app's ways
@@ -612,7 +613,37 @@ class App:
     def market(self, iid: int) -> dict:
         gd = self.world.gamedata
         return market_mod.build(iid, gd.items.get(iid) if gd else None, self.world.prices.get(iid),
-                                self.history.series(iid, days=KEEP_DAYS), time.time())
+                                self.history.series(iid, days=KEEP_DAYS), time.time(), demand_ctx=self._demand_data()[1])
+
+    def _demand_data(self) -> tuple[dict, dict | None]:
+        """Demand trends' inputs (demand.py), read once per recompute: every item's region sold a day and sale price
+        by day, and what all comparisons share (the weeks compared, the typical item's change)."""
+        res = self.result
+        if getattr(self, '_demand_for', None) is not res or res is None:
+            days_of = self.history.region_days()
+            self._demand_days, self._demand_ctx = days_of, demand_mod.context(days_of)
+            self._demand_rows, self._demand_for = None, res
+        return self._demand_days, self._demand_ctx
+
+    def demand(self, qs=None) -> dict:
+        """Demand trends (strategy item 9): items selling more, or less, than 2-4 weeks ago against the typical item.
+        ?dir=up|down&filter=all|yours|way&offset=&limit=."""
+        qs = qs or {}
+        arg = lambda k, d: (qs.get(k) or [d])[0] or d
+        days_of, ctx = self._demand_data()
+        if self._demand_rows is None:
+            res = self.result
+            if getattr(self, '_markets_for', None) is not res or res is None:
+                self._markets_rows, self._markets_for = self._build_markets(), res
+            gd = self.world.gamedata
+            self._demand_rows = demand_mod.build(days_of, ctx, gd.items if gd else {},
+                                                 {r['item_id']: r for r in self._markets_rows})
+        out = demand_mod.page(self._demand_rows, arg('dir', 'up'), arg('filter', 'all'),
+                              max(0, int(arg('offset', '0'))), min(500, max(1, int(arg('limit', '25')))))
+        out['context'] = ctx
+        out['settings'] = {'rise': demand_mod.RISE, 'min_sold': demand_mod.MIN_SOLD, 'min_days': demand_mod.MIN_DAYS,
+                           'price_move': demand_mod.PRICE_MOVE}
+        return out
 
     def purse(self) -> dict:
         """Your gold now, plus what your bags, bank, mail and current auctions are worth at today's prices."""
@@ -793,6 +824,8 @@ def make_handler(app: App):
                     return self._json(app.market(int(qs.get('id', ['0'])[0])))
                 if url.path == '/api/markets':
                     return self._json(app.markets(qs))
+                if url.path == '/api/demand':
+                    return self._json(app.demand(qs))
                 if url.path == '/api/niches':
                     return self._json(app.niches())
                 if url.path == '/api/sniper':

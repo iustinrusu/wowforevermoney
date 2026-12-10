@@ -226,6 +226,27 @@ class History:
         self._seed = None
         return {'items': len(items), 'candles': sum(len(d) for d in items.values())}
 
+    def region_days(self, days: int = 35, now: float | None = None) -> dict[int, dict[int, tuple]]:
+        """{item: {day: (region sold a day, region sale price)}} over the last `days` days, for demand trends
+        (demand.py): the day's last snapshot or its daily candle, and the starter history's days where your own
+        history has none (region numbers are the same for every realm)."""
+        now = int(now or time.time())
+        since_day = (now - days * DAY) // DAY
+        out: dict[int, dict[int, tuple]] = {}
+        with self._conn() as c:
+            for item, day, spd, rs in c.execute('SELECT item, day, sold_per_day, region_sale FROM daily '
+                                                'WHERE day >= ? AND sold_per_day IS NOT NULL', (since_day,)):
+                out.setdefault(item, {})[day] = (float(spd), rs or None)
+            for item, ts, spd, rs in c.execute('SELECT item, ts, sold_per_day, region_sale FROM prices '
+                                               'WHERE ts >= ? AND sold_per_day IS NOT NULL ORDER BY ts',
+                                               (since_day * DAY,)):
+                out.setdefault(item, {})[ts // DAY] = (float(spd), rs or None)
+        for item, candles in (self.seed().get('items') or {}).items():
+            for r in candles:
+                if r[0] >= since_day and len(r) > 9 and r[9] is not None:
+                    out.setdefault(int(item), {}).setdefault(r[0], (float(r[9]), r[8] or None))
+        return out
+
     def previous(self, before_ts: int) -> dict[int, dict]:
         """The snapshot just before the given scan time."""
         with self._conn() as c:

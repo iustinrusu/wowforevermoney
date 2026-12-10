@@ -30,7 +30,7 @@ data first, anything from Classic history labelled as speculation, plain-languag
    weekly income.
 8. **Raid-week rhythm**: from price history by weekday, when consumables and mats sell best (before raid nights)
    and the best day to list each of your items.
-9. **Demand trends**: weeks-long sold/day trends (needs more history) to spot rising demand early; feeds the
+9. **Done 2026-12-10** (Market tab, "Demand trends"; project log). **Demand trends**: weeks-long sold/day trends (needs more history) to spot rising demand early; feeds the
    Investments tab, the phase tracker and alerts.
 10. **Done 2026-11-15** (Niches tab; project log). **Niches: steady demand, low supply** (user idea, 2026-11-14). A list of items that sell every day (TSM region
     sold/day) with most listings selling (sale rate), few listed on your realm (under a day of sales), often sold

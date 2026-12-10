@@ -650,6 +650,74 @@ function wirePlan() {
 }
 
 // ---------- views ----------
+// "Your way in" (Biggest markets, Demand trends): the app's rows that supply an item, best first
+const waysCell = (r) => r.ways.length ? r.ways.map((w) => `<div><span class="pill">${esc(w.kind)}</span> ${esc(w.title)}: ${money(w.value)} ${esc(w.per)}${w.roi !== null && w.roi !== undefined ? ` <span class="pill" title="${esc(`Return on investment: ${moneyText(w.profit_unit)} profit on one, after the AH cut, on what one costs up front: ${roiMeans(w.roi)}`)}">ROI ${roiText(w.roi)}</span>` : ''}${w.doable ? '' : ` <span class="needs">${esc(w.needs || 'not yet')}</span>`}</div>`).join('')
+  : '<span class="hint">none in the app yet</span>';
+// a day number (days since 1970, UTC) and a week of them, as dates
+const dayText = (d) => new Date(d * 86400000).toLocaleDateString(undefined, {day: 'numeric', month: 'short', timeZone: 'UTC'});
+const weekText = (w) => w ? (w.from === w.to ? dayText(w.from) : `${dayText(w.from)}–${dayText(w.to)}`) : '';
+// one line for an item's demand trend (demand.py), with the weeks and the likely reason on hover
+function demandPill(c) {
+  const t = c && c.vs_then;
+  if (!t) return '';
+  const dir = t.trend === 'up' ? '<span class="up">▲ selling more</span>' : (t.trend === 'down' ? '<span class="down">▼ selling less</span>' : 'in step with the market');
+  const was = t.from_nothing ? 'none' : num(c.then.sold, c.then.sold < 10 ? 1 : 0);
+  const tip = `Sold a day in the whole region (TSM), the median over each week: ${was} over ${weekText(c.then)}, ${num(c.now.sold, c.now.sold < 10 ? 1 : 0)} over ${weekText(c.now)}. ${c.reading_text}`;
+  return `<div class="pill" title="${esc(tip)}">${dir}: ${was} → ${num(c.now.sold, c.now.sold < 10 ? 1 : 0)} a day</div>`;
+}
+// Demand trends (demand.py, strategy item 9): items selling more, or less, than 2-4 weeks ago, set against how the
+// typical item changed over the same weeks (the whole region sells more as the server fills up)
+async function demandPanel() {
+  const dir = sessionStorage.getItem('dmDir') || 'up';
+  const filt = sessionStorage.getItem('dmFilter') || 'all';
+  const limit = +(sessionStorage.getItem('dmLimit') || 25);
+  const d = await api(`/api/demand?dir=${dir}&filter=${filt}&limit=${limit}`);
+  const c = d.context, st = d.settings || {};
+  const head = '<h2>Demand trends <small>what sells more, or less, than a few weeks ago</small></h2>';
+  if (!c || !c.then) return `<div class="panel">${head}<div class="empty">Not enough price history yet. This compares the last week of region sales with a week 2 to 4 weeks earlier, so it needs snapshots from both (the app saves one at every TSM scan while it runs).</div></div>`;
+  const nowWeek = {from: c.today - 6, to: c.today}, thenWeek = {from: c.today - c.then[1] + 1, to: c.today - c.then[0]};
+  const typ = c.typical_then, typW = c.typical_prev, up = dir !== 'down';
+  const sold = (w) => w ? num(w.sold, w.sold < 10 ? 1 : 0) : '–';
+  const lastWeek = (r) => {
+    const t = r.vs_prev;
+    if (!t) return '<span class="pill">not enough data</span>';
+    const word = t.trend === 'up' ? (up ? 'still rising' : 'picking up again') : (t.trend === 'down' ? (up ? 'turning down' : 'still falling') : 'levelling off');
+    return `${t.from_nothing ? '<span class="up">new</span>' : chg(t.change)}<div class="pill">${word}</div>`;
+  };
+  const body = (d.rows || []).map((r) => {
+    const t = r.vs_then;
+    const tip = t.from_nothing ? 'It sold none that week.' : `It sold ${num(t.change * 100, 0)}% ${t.change >= 0 ? 'more' : 'less'}; the typical item changed ${num((typ.factor - 1) * 100, 0)}%, so this one did ${num(t.rel, 1)} times as well as the typical item.`;
+    return `<tr class="row${r.yours ? ' yours' : ''}" data-item="${r.item_id}">${rankCell(r.rank)}<td>${itemLink(r.item_id, r.name, r.quality)}<div class="hint">${esc(r.category)}${r.yours ? ' · <b class="yours-tag">you can get this</b>' : ''}</div></td>
+    <td class="num" title="${esc(`Median over ${r.then.days} days with data, ${weekText(r.then)}`)}">${t.from_nothing ? 'none' : sold(r.then)}</td>
+    <td class="num" title="${esc(`Median over ${r.now.days} days with data, ${weekText(r.now)}`)}">${sold(r.now)}</td>
+    <td class="num" title="${esc(tip)}">${t.from_nothing ? '<span class="up">new</span>' : chg(t.change)}</td>
+    <td class="num">${lastWeek(r)}</td>
+    <td class="num">${money(r.now.price)}<div class="pill">${r.price_change !== null && r.price_change !== undefined ? `${chg(r.price_change)} since then` : 'no earlier price'}</div></td>
+    <td class="num">${money(Math.abs(r.extra))}</td>
+    <td>${esc(r.reading_text)}</td><td>${waysCell(r)}</td></tr>`;
+  }).join('');
+  const opt = (v, label, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
+  const shown = (d.rows || []).length;
+  const typText = (t) => t.known ? `${t.factor >= 1 ? '+' : ''}${num((t.factor - 1) * 100, 0)}%` : 'unknown (too few items)';
+  return `<div class="panel">${head}
+    <div class="hint">Region sales over <b>${weekText(nowWeek)}</b> against <b>${weekText(thenWeek)}</b>. Over those weeks the typical item sold ${typText(typ)} (the middle of ${num(typ.items, 0)} items that sell at least ${st.min_sold} a day), so an item counts as selling more only when it did at least ${st.rise} times as well as that, and as selling less when it did at most ${num(1 / st.rise, 2)} times as well.</div>
+    <div class="controls">
+      <label class="chk">Show <select id="dm-dir">${opt('up', `Selling more (${num(d.up, 0)})`, dir)}${opt('down', `Selling less (${num(d.down, 0)})`, dir)}</select></label>
+      <label class="chk">Items <select id="dm-filter">${opt('all', 'All', filt)}${opt('way', 'Ones the app has a way into', filt)}${opt('yours', 'Ones you can get now', filt)}</select></label>
+    </div>
+    ${shown ? `<div class="tablewrap"><table><thead><tr><th class="rk">#</th><th title="The item: click the row for everything about it">Item</th>
+      <th class="num" title="Sold a day in the whole region (TSM), the median over ${esc(weekText(thenWeek))}">Sold a day then</th>
+      <th class="num" title="Sold a day in the whole region (TSM), the median over ${esc(weekText(nowWeek))}">Sold a day now</th>
+      <th class="num" title="How much more or less it sells now than then. The typical item: ${esc(typText(typ))}">Change</th>
+      <th class="num" title="The last week against the week before it: whether the change is still going. The typical item: ${esc(typText(typW))}">Last week</th>
+      <th class="num" title="What one sells for in the region now (TSM's average sale price, a long average that moves slowly), and its change since then">Price each</th>
+      <th class="num" title="${up ? 'How much more gold a day its market trades than if it had changed like the typical item: the price now times (sold a day now minus sold a day then grown like the typical item). The list is in this order.' : 'How much less gold a day its market trades than if it had changed like the typical item. The list is in this order.'}">${up ? 'Gold a day gained' : 'Gold a day lost'}</th>
+      <th title="What the sales and the price together suggest">Likely reason</th>
+      <th title="The app's rows that supply this item, best first: a craft or flip with its profit a day, a farming spot with its gold an hour">Your way in</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="controls"><span class="hint">Showing ${num(shown, 0)} of ${num(d.total, 0)}.</span>${shown < d.total ? ' <button class="btn" id="dm-more">Show 25 more</button>' : ''}</div>`
+      : '<div class="empty">No items here.</div>'}
+    <details class="how"><summary>How this is worked out</summary><div>From TSM's region numbers in this app's own price history (Forever data, the same for every realm, so the starter history counts too). TSM's "sold a day" changes once a day and swings by about a quarter from one day to the next even for items that sell thousands, so one day says little: each week here is the median of its days, and needs at least ${st.min_days} of them. The whole region sells more as the server fills up and more players use TSM, so each item is set against the typical item over the same weeks, and items that sell fewer than ${st.min_sold} a day in both weeks are left out (too few to tell). "Last week" compares the last 7 days with the 7 before them, to show whether a change is still going or has turned. The likely reason reads the sales and the price together: more sold at a higher price means more people want it; more sold at a lower price means more of it is offered; fewer sold at a higher price means it got scarcer; fewer at a lower price means fewer want it. A price change under ${num(st.price_move * 100, 0)}% counts as about the same. These describe what the region did, not a forecast, and sales mix supply and demand, so read them as hints.</div></details></div>`;
+}
 // Biggest markets (markets.py, the user's idea 2026-11-19): every item that sells, ranked by price and market size;
 // a glowing gold border marks the ones you can get now (a craft, flip or farming spot you can do)
 async function marketsPanel() {
@@ -657,8 +725,7 @@ async function marketsPanel() {
   const filt = sessionStorage.getItem('mkFilter') || 'all';
   const limit = +(sessionStorage.getItem('mkLimit') || 100);
   const d = await api(`/api/markets?sort=${sort}&filter=${filt}&limit=${limit}`);
-  const way = (r) => r.ways.length ? r.ways.map((w) => `<div><span class="pill">${esc(w.kind)}</span> ${esc(w.title)}: ${money(w.value)} ${esc(w.per)}${w.roi !== null && w.roi !== undefined ? ` <span class="pill" title="${esc(`Return on investment: ${moneyText(w.profit_unit)} profit on one, after the AH cut, on what one costs up front: ${roiMeans(w.roi)}`)}">ROI ${roiText(w.roi)}</span>` : ''}${w.doable ? '' : ` <span class="needs">${esc(w.needs || 'not yet')}</span>`}</div>`).join('')
-    : '<span class="hint">none in the app yet</span>';
+  const way = waysCell;
   const body = (d.rows || []).map((r) => `<tr class="row${r.yours ? ' yours' : ''}" data-item="${r.item_id}" ${r.yours ? 'title="You can get this now: a craft, flip or farming spot you can do (see Your way in)"' : ''}>${rankCell(r.rank)}<td>${itemLink(r.item_id, r.name, r.quality)}<div class="hint">${esc(r.category)}${r.yours ? ' · <b class="yours-tag">you can get this</b>' : ''}</div></td>
     <td class="num">${money(r.price)}</td><td class="num">${num(r.sold_per_day, r.sold_per_day < 10 ? 1 : 0)}</td><td class="num">${money(r.gold_a_day)}</td><td class="num">${num(r.listed, 0)}</td>
     <td>${r.sources.length ? esc(r.sources.join('; ')) : '<span class="hint">not in the data the app reads (often a dungeon or world drop)</span>'}</td>
@@ -1071,7 +1138,7 @@ const VIEWS = {
         <td class="num" title="Buy price now compared with TSM's long-term realm average: below it is cheaper than usual">${chg(r.vs_long_term)}<div class="pill">avg ${money(r.long_term)}</div></td>
         <td class="num" title="${esc(span)}">${chg(t.change)}</td>
         <td class="num">${chg(t.change_7d)}</td>
-        <td class="num">${num(r.sold_per_day, 0)}<div class="pill">${r.sale_rate !== null && r.sale_rate !== undefined ? (r.sale_rate * 100).toFixed(0) + '% sell' : ''}</div></td>
+        <td class="num">${num(r.sold_per_day, 0)}<div class="pill">${r.sale_rate !== null && r.sale_rate !== undefined ? (r.sale_rate * 100).toFixed(0) + '% sell' : ''}</div>${demandPill(r.demand)}</td>
         <td class="num" title="What you'd lose if the price fell to what a vendor pays">${chg(r.downside)}<div class="pill">vendor ${money(r.vendor_sell)}</div></td>
         <td><span class="flag ${risk[r.risk] || ''}">${esc(r.risk)} risk</span>${flagHtml(r.flags)}</td>
         <td><button class="btn" data-watch="${r.item_id}">${r.watching ? 'Watching' : 'Watch'}</button></td></tr>`;
@@ -1081,7 +1148,7 @@ const VIEWS = {
       <div class="panel"><h2>How far the server has levelled <small>each cloth tier's share of the region's cloth sales per day</small></h2>${tiers}
       <div class="hint">More Runecloth traded means more players near level 60, when raid and endgame demand starts. A rough sign only: sales mix supply and demand. ${p.then_ts ? `"was" = at the first price snapshot, ${new Date(p.then_ts * 1000).toLocaleDateString()}.` : 'A comparison over time appears after a day of price history.'}</div></div>
       <div class="panel"><h2>Candidates <small>list checked ${esc(d.checked || '?')} · price history since ${d.history_from ? new Date(d.history_from * 1000).toLocaleString() : 'none yet'}</small></h2>
-      <div class="tablewrap"><table><thead><tr><th class="rk" title="Ranked by how cheap it is vs its long-term average x how well it sells x risk">#</th><th title="The item and why it might rise: from WoW Classic history and how players progress, so speculation, not Forever data">Item and idea</th><th class="num" title="What one costs now: your realm's lowest listing (its average when none are listed), and how many are listed">Buy now</th><th class="num" title="Lowest listing compared with TSM's 14-day realm market value: below it is cheaper than lately">vs 14-day avg</th><th class="num" title="Buy price now compared with TSM's long-term realm average: below it is cheaper than usual">vs long-term avg</th><th class="num" title="How the lowest listing changed over all of this app's price snapshots">Trend</th><th class="num" title="How the lowest listing changed over the last 7 days of snapshots">7 days</th><th class="num" title="How many sell a day across the region (TSM), and the share of listings that sell">Sold/day (region)</th><th class="num" title="What you'd lose if the price fell to what a vendor pays">Worst case</th><th title="How risky the idea is (from the curated list), and warnings">Risk</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="tablewrap"><table><thead><tr><th class="rk" title="Ranked by how cheap it is vs its long-term average x how well it sells x risk">#</th><th title="The item and why it might rise: from WoW Classic history and how players progress, so speculation, not Forever data">Item and idea</th><th class="num" title="What one costs now: your realm's lowest listing (its average when none are listed), and how many are listed">Buy now</th><th class="num" title="Lowest listing compared with TSM's 14-day realm market value: below it is cheaper than lately">vs 14-day avg</th><th class="num" title="Buy price now compared with TSM's long-term realm average: below it is cheaper than usual">vs long-term avg</th><th class="num" title="How the lowest listing changed over all of this app's price snapshots">Trend</th><th class="num" title="How the lowest listing changed over the last 7 days of snapshots">7 days</th><th class="num" title="How many sell a day across the region (TSM), and the share of listings that sell. Below: the demand trend, whether it sells more or less than a few weeks ago against the typical item (Market tab, Demand trends); hover it for the weeks and the likely reason">Sold/day (region)</th><th class="num" title="What you'd lose if the price fell to what a vendor pays">Worst case</th><th title="How risky the idea is (from the curated list), and warnings">Risk</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="hint">Trend: our own price snapshots (lowest listing); with a day or more of history each end is a 12-hour median, so one odd listing can't swing it. 7 days appears after a week. Worst case: what you'd lose if the price fell to what a vendor pays. Click a row for the item's details and price chart; Watch alerts you on big price moves.</div>${dropped}</div>`;
   },
   async market() {
@@ -1091,6 +1158,7 @@ const VIEWS = {
     return `<div class="panel"><h2>Market <small>search any item: price history, trend and market signals</small></h2>
       <div class="ac"><input id="mq" placeholder="Type an item name…" autocomplete="off" spellcheck="false" value="${d ? esc(d.name) : ''}"><div id="ac-list" class="ac-list hidden"></div></div></div>
       ${d ? marketBody(d) : '<div class="empty">Start typing an item name, then pick it from the list (arrow keys and Enter work too).</div>'}
+      ${await demandPanel()}
       ${await marketsPanel()}`;
   },
   async search() {
@@ -1242,6 +1310,10 @@ function wireView() {
     if ($('#mk-sort')) $('#mk-sort').onchange = (e) => set('mkSort', e.target.value);
     if ($('#mk-filter')) $('#mk-filter').onchange = (e) => set('mkFilter', e.target.value);
     if ($('#mk-more')) $('#mk-more').onclick = () => { sessionStorage.setItem('mkLimit', String(+(sessionStorage.getItem('mkLimit') || 100) + 100)); render(); };
+    const dset = (k, v) => { sessionStorage.setItem(k, v); sessionStorage.removeItem('dmLimit'); render(); };
+    if ($('#dm-dir')) $('#dm-dir').onchange = (e) => dset('dmDir', e.target.value);
+    if ($('#dm-filter')) $('#dm-filter').onchange = (e) => dset('dmFilter', e.target.value);
+    if ($('#dm-more')) $('#dm-more').onclick = () => { sessionStorage.setItem('dmLimit', String(+(sessionStorage.getItem('dmLimit') || 25) + 25)); render(); };
   }
   if (TAB === 'search') { const go = () => { sessionStorage.setItem('search', $('#sq').value); render(); }; $('#sb').onclick = go; $('#sq').onkeydown = (e) => { if (e.key === 'Enter') go(); }; $('#sq').focus(); }
   if (TAB === 'gather') {
