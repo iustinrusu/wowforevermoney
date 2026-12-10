@@ -26,7 +26,8 @@ data first, anything from Classic history labelled as speculation, plain-languag
    curated Classic pre-raid list moved to item 4). **Peak-and-fade items**: pre-raid BiS crafts and their mats (Devilsaur set, Devilsaur Leather) rise when players
    reach 60 and fall when raid gear replaces them: track them with trends and say "sell into the peak" while sales
    are rising, "stop stocking" when they turn.
-6. **Recipe finder**: where each pattern comes from (vendor with limited stock and restock, drop, world drop, quest,
+6. **Done 2026-12-11** (Professions tab, "Recipe finder"; project log; not done: reputation, restock times).
+   **Recipe finder**: where each pattern comes from (vendor with limited stock and restock, drop, world drop, quest,
    reputation), what it costs on the AH vs the vendor, and which ones are worth buying before a phase.
 7. **Done 2026-12-07** (Professions tab, "Alt planner"; project log). **Alt planner**: given your characters, which professions an alt should take to complement yours (e.g. an
    Herbalism + Alchemy alt for weekly raid consumables, or Mining to feed Thorium/Arcane Crystal), with expected

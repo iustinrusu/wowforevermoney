@@ -817,6 +817,64 @@ async function marketsPanel() {
       : '<div class="empty">No items found.</div>'}
     <details class="how"><summary>How this is worked out</summary><div>Every item with sales recorded in the region (TSM). "Price and market size" ranks by the price of one times the square root of how many sell a day: an expensive item that sells a few times a day ranks with a cheaper one that sells many times more, and a cheap item with a huge market (cloth) does not crowd out the valuable ones. "Gold traded a day" is sold a day times the price: the size of the market, not your income (your share of the sales is about ${num((d.share || 0.2) * 100, 0)}%, and other sellers compete). "How it is obtained" lists what the game data and your addons say: the recipes that make it, a vendor that sells it, the mobs and objects QuestieDB lists as dropping it (who, not how often), and containers read on Wowhead Forever. "Your way in" is the app's own rows for it: crafts and vendor flips with their profit a day, farming spots with their gold an hour (a spot gives other items too); a gold border means at least one of them is something you can do now. When there is none, or the item comes from somewhere the app does not read (dungeon bosses, world drops), its Wowhead Forever page says how to get it; tell Claude what you find and it can be added. Click a row for everything about the item.</div></details></div>`;
 }
+// Recipe finder (recipefinder.py, strategy item 6): every recipe you have to learn, where it comes from, its cheapest
+// price in gold, what its craft earns, and whether to get it before the next phase
+const placeAt = (n) => `${npcLink(n.npc, n.name)}${n.zone ? ` (${esc(n.zone)}${n.x != null ? ` ${num(n.x, 0)}, ${num(n.y, 0)}` : ''})` : ''}`;
+const pctText = (v) => v == null ? '' : `${num(v * 100, v < 0.01 ? 2 : (v < 0.1 ? 1 : 0))}%`;
+function recipeWay(w) {
+  const FR = '<span class="pill" title="From the ForeverRecipes addon: Forever client data plus its author\'s observations; some drop chances are WoW Classic reference data">ForeverRecipes</span>';
+  if (w.kind === 'trainer') return `a trainer${w.cost != null ? ` for ${money(w.cost)}` : ''}${w.skill ? ` (at skill ${w.skill})` : ''}${w.trainers.length ? `: ${w.trainers.map(placeAt).join(', ')}${w.count > w.trainers.length ? ` and ${w.count - w.trainers.length} more` : ''}` : ''} ${FR}`;
+  if (w.kind === 'vendor') return `sold by ${placeAt(w)} for ${w.cost != null ? money(w.cost) : 'a price not recorded'}${w.limited ? ' <span class="pill" title="Limited stock: the vendor has only a few, and restocks after a while. Another player may buy it first">limited stock</span>' : ''}`;
+  if (w.kind === 'currency') return `sold by ${placeAt(w)} for ${esc(w.text)} <span class="pill" title="Not for gold: a currency or items the vendor takes instead">not gold</span>`;
+  if (w.kind === 'ah') return `on the AH for ${money(w.cost)} <span class="pill" title="TSM: ${esc(w.source)}">${esc(w.source)}</span>`;
+  if (w.kind === 'drop' || w.kind === 'world_drop') {
+    const mobs = w.mobs.map((m) => `${placeAt(m)}${m.chance != null ? ` ${pctText(m.chance)}` : ''}${m.kills ? `<span class="pill"> of ${num(m.kills, 0)} kills</span>` : ''}`).join(', ');
+    const src = w.forever ? `<span class="pill" title="Wowhead Forever's counts on the recipe item's page (read ${esc(w.read)}): Forever data">Wowhead Forever, ${num(w.mob_count, 0)} kinds of mob</span>` : FR;
+    return `${w.kind === 'world_drop' ? 'a world drop, rare from many mobs: ' : 'drops from '}${mobs}${w.mob_count > w.mobs.length ? ` and ${num(w.mob_count - w.mobs.length, 0)} more` : ''} ${src}`;
+  }
+  if (w.kind === 'container') return `found in ${w.names.map(esc).join(', ')}${w.count > w.names.length ? ` and ${w.count - w.names.length} more` : ''} ${FR}`;
+  if (w.kind === 'quest') return `a quest reward: <b>${esc(w.name)}</b>${w.level ? ` (level ${w.level})` : ''}${w.start ? `, from ${esc(w.start)}${w.zone ? ` in ${esc(w.zone)}` : ''}` : ''}`;
+  return esc(w.kind);
+}
+async function recipesPanel() {
+  const g = (k, d) => sessionStorage.getItem(k) || d;
+  const prof = g('rfProf', ''), learn = g('rfLearn', 'unknown'), how = g('rfHow', 'all'), ahead = g('rfAhead', '') === '1', sort = g('rfSort', 'worth');
+  const limit = +g('rfLimit', '50');
+  const d = await api(`/api/recipes?profession=${encodeURIComponent(prof)}&learn=${learn}&how=${how}&ahead=${ahead ? 1 : ''}&sort=${sort}&limit=${limit}`);
+  const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  const KNOWN = {true: '<span class="flag good" title="TSM\'s recipe list for your character has it">you know it</span>', false: '<span class="flag" title="TSM\'s recipe list for your character doesn\'t have it">not learned yet</span>', null: '<span class="pill" title="TSM has no recipe list for this profession on your character (open the profession in game with TSM installed)">not known whether you have it</span>'};
+  const body = (d.rows || []).map((r) => {
+    const c = r.craft, ch = r.cheapest;
+    const KIND = {trainer: 'at a trainer', vendor: 'from a vendor', ah: 'on the AH'};
+    const ratio = r.ah_vs_vendor && (r.ah_vs_vendor >= 1.5 || r.ah_vs_vendor <= 0.67) ? `<div class="pill" title="The recipe item on the AH against a vendor's price">AH ${num(r.ah_vs_vendor, 1)}× the vendor's price</div>` : '';
+    const flip = r.flip ? `<div class="pill" title="The app found a vendor flip for this recipe item: buy it from the vendor, sell it on the AH (Flips tab)">vendor flip: ${moneyText(r.flip.daily)} a day</div>` : '';
+    const back = (dd) => dd < 1 ? 'pays back within a day' : `pays back in ${num(dd, 1)} days`;
+    const earn = c ? `${money(c.daily)}<span class="pill"> a day</span><div class="hint">${esc(c.title)}</div>${c.pays_back_days != null ? `<div class="pill" title="Days of crafting at this row's pace before its profit pays for learning it">${back(c.pays_back_days)}</div>` : ''}${c.doable ? '' : `<div class="needs">${esc(c.needs || 'not yet')}</div>`}${flagHtml(c.flags || [])}` : '<span class="hint">no craft row: its product doesn\'t sell or isn\'t priced</span>';
+    return `<tr class="row" data-item="${r.item_id}">${rankCell(r.rank)}<td>${itemLink(r.item_id, r.name, r.quality)}${r.recipe && r.recipe !== r.name ? `<div class="hint">${esc(r.recipe)}</div>` : ''}<div class="hint">${esc(r.profession)} ${r.skill}${r.skill_exact ? '' : '~'}${r.level ? ` · level ${r.level}` : ''}${r.recipe_items.length ? ` · ${r.recipe_items.map((i) => itemLink(i.item_id, i.name, 1)).join(', ')}` : ''}</div><div>${KNOWN[r.known]}${r.tradeable === false ? ' <span class="pill" title="The recipe item binds when picked up: you can\'t buy it from another player">binds on pickup</span>' : ''}${r.unverified ? ' <span class="flag bad">unverified recipe</span>' : ''}${r.phase ? ` ${phasePill(r.phase)}` : ''}</div></td>
+      <td>${r.ways.length ? `<ul class="examples">${r.ways.map((w) => `<li>${recipeWay(w)}</li>`).join('')}</ul>` : '<span class="hint">no source in the data the app reads; its Wowhead Forever page may say</span>'}</td>
+      <td class="num">${ch ? `${money(ch.cost)}<div class="pill">${esc(KIND[ch.kind] || ch.kind)}</div>` : '<span class="pill">not for gold now</span>'}${ratio}${flip}</td>
+      <td class="num">${earn}</td>
+      <td>${r.ahead ? `<span class="flag good">get it ahead</span><div class="hint">${esc(r.ahead[0].toUpperCase() + r.ahead.slice(1))}.</div>` : ''}</td></tr>`;
+  }).join('');
+  const shown = (d.rows || []).length;
+  const mineLabel = d.mine.length ? 'Your professions' : 'Your professions (none set)';
+  return `<div class="panel"><h2>Recipe finder <small>every recipe you have to learn: where it comes from, what it costs, what it earns</small></h2>
+    <div class="controls">
+      <label class="chk" title="${esc(d.mine.length ? `Your professions: ${d.mine.join(', ')}` : 'No crafting profession set for your character (Settings)')}">Profession <select id="rf-prof">${opt('mine', mineLabel, d.profession)}${opt('all', 'All professions', d.profession)}${d.professions.map((p) => opt(p, p, d.profession)).join('')}</select></label>
+      <label class="chk">Show <select id="rf-learn">${opt('unknown', 'Recipes you haven\'t learned', learn)}${opt('all', 'All recipes', learn)}</select></label>
+      <label class="chk">Got by <select id="rf-how">${opt('all', 'Any way', how)}${opt('gold', 'Gold now: trainer, vendor or AH', how)}${opt('drop', 'Drops and chests', how)}${opt('quest', 'Quests', how)}${opt('currency', 'Other currencies', how)}</select></label>
+      <label class="chk">Order <select id="rf-sort">${opt('worth', 'Its craft earns the most', sort)}${opt('cheap', 'Cheapest to learn', sort)}${opt('payback', 'Pays back soonest', sort)}${opt('skill', 'By skill', sort)}</select></label>
+      ${d.next_name ? `<label class="chk"><input type="checkbox" id="rf-ahead" ${ahead ? 'checked' : ''}> only ones to get ahead of ${esc(d.next_name)} (${num(d.ahead, 0)})</label>` : ''}
+    </div>
+    ${shown ? `<div class="tablewrap"><table><thead><tr><th class="rk">#</th><th title="What the recipe makes, its profession and skill, the recipe item, and whether you know it (TSM's recipe list). Click the row for the product">Recipe</th>
+      <th title="Every way to learn it the data knows: trainers, vendors (gold, limited stock, other currencies), the AH, drops (Wowhead Forever's counts where read, else ForeverRecipes), chests and quests. Cheapest gold way first">Where to get it</th>
+      <th class="num" title="The cheapest way to learn it with gold now: a trainer's fee, a vendor's price or the recipe item on the AH">Cheapest with gold</th>
+      <th class="num" title="The app's best craft row for it: profit a day at your share of the market, and how soon that pays for learning it">Its craft earns</th>
+      <th title="Worth getting before the next phase: its product sold most then in WoW Classic (Classic history), or its sales are rising in Forever">Get it ahead?</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="controls"><span class="hint">Showing ${num(shown, 0)} of ${num(d.total, 0)} (${num(d.all, 0)} recipes to learn in all).</span>${shown < d.total ? ' <button class="btn" id="rf-more">Show 50 more</button>' : ''}</div>`
+      : '<div class="empty">No recipes here.</div>'}
+    <details class="how"><summary>How this is worked out</summary><div>Every recipe of the crafting professions that you have to learn (the ones that come with the profession, item uses and tools are left out), from Forever's recipe list (ForeverRecipes). <b>Where to get it</b>: trainers and their fees, vendors and their prices (limited stock means a few at a time, restocked slowly; some vendors take Merchant's Favor or items, not gold), quests, chests and containers come from the ForeverRecipes addon (Forever client data plus its author's observations), vendors also from QuestieDB; the recipe item's AH price from TSM. Drops: Wowhead Forever's counts where the recipe item's page has been read (Forever data: each mob's share of kills that dropped it), else the chances ForeverRecipes recorded (partly WoW Classic reference data). A drop from ${d.settings.world_mobs} or more kinds of mob, each under ${num(d.settings.world_chance * 100, 1)}%, is a world drop. Your faction's trainers, vendors and quests only. <b>Cheapest with gold</b>: the lowest of a trainer's fee, a vendor's price and the AH price now; the AH against a vendor's price shows where one is far off, and a vendor flip when the app found one. <b>Its craft earns</b>: the app's best craft row for the recipe (Crafting tab), with how many days of crafting pay for learning it. As in Top picks, a row without a problem comes first (one that barely sells, or a disenchant value that is only an estimate, sinks below), so the list's order is what the recipe can be counted on to earn. <b>Get it ahead</b>: its product is on the next phase's list (Investments tab, Where the server is: WoW Classic history) or its sales are rising in Forever (Market tab, Demand trends). "You know it" comes from TSM's recipe list for your character, which TSM keeps once you open a profession in game.</div></details></div>`;
+}
 // Levelling planner (strategy item 2; overhauled 2026-11-19): the cheapest path from one skill to another, with what
 // the materials cost, what the products bring back (AH, vendor, disenchant) and a shopping list
 async function levellingPanel() {
@@ -1093,7 +1151,8 @@ const VIEWS = {
       <div class="tablewrap"><table class="profs"><colgroup><col class="c-prof"><col class="c-now"><col class="c-full"><col class="c-good"><col class="c-cost"><col class="c-short"></colgroup><thead><tr><th title="Every profession, yours first">Profession</th><th class="num" title="With your skill today (only for professions you have)">Now</th><th class="num" title="Gathering: the best spot that only needs more skill. Crafting: the three best crafts at 300 that sell, with the gold for their ingredients">At full skill</th><th class="num" title="Optimistic: one sale today of each of its three best crafts at your realm's price, including ones that usually sell less than once a day">On a good day</th><th class="num" title="Crafting: the levelling planner's cost from your skill (or from 1) to 300; a minus means you would earn that much on the way">To get there</th><th title="A one-line verdict from the numbers on this row">In short</th></tr></thead><tbody>${rows}</tbody></table></div>
       <details class="how"><summary>How this is worked out</summary><div>Gathering professions: the best gathering spot by gold an hour, from the Gathering tab (Forever data first; a spot partly resting on WoW Classic loot tables is marked "Classic yields"). Node spots do not check your level: a high zone (Winterspring, Eastern Plaguelands, Felwood) needs a high level to farm safely. Crafting professions: the profit a day of the three best crafts that sell, from the Crafting tab, and the levelling planner below for the cost from your skill (or from skill 1 for one you don't have) to 300. One hour of farming a day is about its gold an hour a day, so the two kinds can be compared. Switching a profession means dropping one of yours and its skill: compare its "Now" with the new one's numbers and cost.</div></details></div>
       ${await altsPanel()}
-      ${await levellingPanel()}`;
+      ${await levellingPanel()}
+      ${await recipesPanel()}`;
   },
   async flips() {
     const sellsOnly = sessionStorage.getItem('sellsOnly') !== '0', hide = sellsOnly ? '&hide=hard_to_sell,no_sales_data' : '';
@@ -1371,6 +1430,15 @@ function wireView() {
     $('#lde').onchange = (e) => { sessionStorage.setItem('levelDe', e.target.checked ? '1' : '0'); render(); };
   }
   if (TAB === 'profs' && $('#ah')) $('#ah').onchange = (e) => { sessionStorage.setItem('altHours', e.target.value); render(); };
+  if (TAB === 'profs' && $('#rf-prof')) {
+    const rset = (k, v) => { sessionStorage.setItem(k, v); sessionStorage.removeItem('rfLimit'); render(); };
+    $('#rf-prof').onchange = (e) => rset('rfProf', e.target.value);
+    $('#rf-learn').onchange = (e) => rset('rfLearn', e.target.value);
+    $('#rf-how').onchange = (e) => rset('rfHow', e.target.value);
+    $('#rf-sort').onchange = (e) => rset('rfSort', e.target.value);
+    if ($('#rf-ahead')) $('#rf-ahead').onchange = (e) => rset('rfAhead', e.target.checked ? '1' : '');
+    if ($('#rf-more')) $('#rf-more').onclick = () => { sessionStorage.setItem('rfLimit', String(+(sessionStorage.getItem('rfLimit') || 50) + 50)); render(); };
+  }
   if (TAB === 'craft') { $('#cp').onchange = (e) => { sessionStorage.setItem('craftProf', e.target.value); render(); }; $('#cd').onchange = (e) => { sessionStorage.setItem('craftDoable', e.target.checked ? '1' : ''); render(); }; }
   document.querySelectorAll('.sells-only').forEach((c) => c.onchange = (e) => { sessionStorage.setItem('sellsOnly', e.target.checked ? '1' : '0'); render(); });
   if (TAB === 'market') {

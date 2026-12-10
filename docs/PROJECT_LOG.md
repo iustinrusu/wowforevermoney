@@ -24,6 +24,19 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 Recipe finder (strategy item 6; the user: "Yes, recipe finder").** `wfm/recipefinder.py`, on the
+  Professions tab. One row per recipe of the crafting professions you have to learn (not the ones that come with the
+  profession, item uses or tools): every way to learn it (a trainer and ForeverRecipes' fee; vendors, gold or limited
+  stock or another currency; the recipe item on the AH from TSM; drops, Wowhead Forever's counts first where the
+  recipe item's page was read, else ForeverRecipes' recorded chances, partly Classic reference; chests; quests), the
+  cheapest way in gold, the AH against a vendor's price and a vendor flip where the app found one, what its craft
+  earns (the app's best craft row) and when that pays for learning it, and "get it ahead" when its product is on the
+  next phase's list (Classic history) or its sales are rising in Forever. The best craft row is the best one without a
+  problem (the engine's PROBLEM_FLAGS, a price check failing, a disenchant value from an estimate table), as in Top
+  picks: on the real data a craft-and-disenchant row needing Enchanting 300, for a product that barely sells, first
+  made Ironfeather Leggings the top recipe at 74g a day. A world drop: 10+ kinds of mob, each under 0.5%. Not done:
+  reputation requirements (no source the app reads lists them) and vendor restock times.
+
 - **2026-12-11 ForeverRecipes' vendor prices are read in both forms (found while building the recipe finder).**
   Its December 2026 data writes each recipe item's price as a list of {amount, kind 'money' / 'currency' / 'item',
   name} where it used to write "1600 copper"; the app turned the list into its text form and never found a gold
@@ -1452,6 +1465,20 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (second part) Recipe finder, strategy item 6 (Decisions). New `wfm/recipefinder.py`
+  (`forever_drops`, `ways`, `ahead_reason`, `clean`, `build`, `page`); `wfm/app.py`: `recipes()`, `/api/recipes`
+  (built once per recompute and price update, with the phase tracker's next phase); `web/app.js`: `recipesPanel`,
+  `recipeWay`, `placeAt`, `pctText` (filters: profession, not learned yet, how you'd get it, get ahead; orders: what
+  the craft earns, cheapest, pays back soonest, skill). Tests: `tests/test_recipefinder.py` (4, a stand-in engine);
+  640 pass. On the real data: 1,972 recipes to learn; cheapest way by gold: the AH 564, a trainer 423, a vendor 328;
+  369 only for another currency, 104 only drops, 38 only quests, 19 only chests, 127 with no source in the data the
+  app reads (Restorative Potion, Explosive Arrow...). 136 worth getting ahead of Molten Core and Onyxia (Elemental Fire,
+  Mooncloth, Mighty Rage Potion...). Your professions, first: Mongoose Boots (9g 3s a day, pattern in Knot
+  Thimblejack's Cache), Warbear Woolies (Meilosh, 2g, pays back within a day). Checked in the browser pane (app
+  restarted on the new code): the panel and filters, no console errors; at 375 px the profession picker made the
+  page scroll sideways (its label listed your professions), now "Your professions" with the list on hover, no
+  sideways scroll.
 
 - **2026-12-11** ForeverRecipes' vendor prices in its newer form (Decisions). `wfm/foreverrecipes.py`: `_cost_text`
   in `load`. Test: `tests/test_foreverrecipes.py` (both forms, mixed prices, an item price); 11 pass. Before and after on

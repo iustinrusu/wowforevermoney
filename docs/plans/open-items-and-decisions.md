@@ -75,8 +75,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
 
 - [x] B1. (done 2026-11-15) Review of the 2026-11-13/14 work (to-do item 6, `docs/plans/forever-data-next.md` section 6).
 - [ ] B2. (2026-11-20: 1, 2, 3 and 10 done on 2026-11-15; 7, the alt planner, done 2026-12-07; 9, demand trends, 5, peak
-      and fade, and 4, the phase tracker, done 2026-12-10; left 6, 8: recipe finder (partly there: every recipe's
-      sources), raid-week rhythm; to-do C3)
+      and fade, and 4, the phase tracker, done 2026-12-10; 6, the recipe finder, done 2026-12-11; left 8, raid-week
+      rhythm (needs weeks more history); to-do C3)
       Strategy features (to-do item 7, `docs/plans/strategy-features.md`): profession advisor, levelling
       planner, niches first.
 - [x] B3. (done 2026-12-10, the user: "Yes, as proposed"; `docs/plans/uncounted-costs.md`) Deposits lost on

@@ -16,6 +16,7 @@ from . import advisor as advisor_mod
 from . import altplanner as altplanner_mod
 from . import demand as demand_mod
 from . import progression as progression_mod
+from . import recipefinder as recipefinder_mod
 from . import done as done_mod
 from . import niches as niches_mod
 from . import sniper as sniper_mod
@@ -469,6 +470,42 @@ class App:
         return {'rows': rows[:60], 'scans': len(self.history.scans(10000)),
                 'tsm_items': ','.join(f"i:{r['item_id']}" for r in rows[:60])}
 
+    def recipes(self, qs=None) -> dict:
+        """Recipe finder (strategy item 6, recipefinder.py): every recipe you have to learn, where it comes from, its
+        cheapest price, what its craft earns, and whether to get it before the next phase. Built once per recompute.
+        ?profession=mine|all|<name>&learn=unknown|all&how=all|gold|drop|quest|currency&ahead=1&sort=worth|cheap|payback|skill
+        &offset=&limit=."""
+        qs = qs or {}
+        arg = lambda k, d: (qs.get(k) or [d])[0] or d
+        s = self.effective_settings()[0]
+        gd = self.world.gamedata
+        if not gd:
+            return {'rows': [], 'total': 0, 'all': 0, 'ahead': 0, 'professions': []}
+        days_of, ctx, phases = self._demand_data()
+        res = self.result
+        built = getattr(self, '_recipes_for', None)
+        if not built or built[0] != self._demand_key or built[1] is not res:
+            curated, _ = progression_mod.load(investments_mod.load_list(), gd.items)
+            est = progression_mod.estimate(curated, self.world.prices, days_of, gd.items, ctx)
+            nxt = next((p for p in curated if p['key'] == est['next']), None)
+            next_items = {e['id']: est['next_name'] for e in (nxt or {}).get('items', [])}
+            self._recipe_rows = recipefinder_mod.build(
+                Engine(self.world, s), (res or {}).get('opportunities', []), phases, next_items,
+                getattr(self.world, 'forever_pages', None) or {}, bool(s.get('include_unverified_recipes')))
+            self._recipe_next = est['next_name']
+            self._recipes_for = (self._demand_key, res)
+        mine = [p for p in recipefinder_mod.CRAFTING if p in (s.get('professions') or {})]
+        prof = arg('profession', 'mine' if mine else 'all')
+        rows = [r for r in self._recipe_rows if r['profession'] in mine] if prof == 'mine' else self._recipe_rows
+        out = recipefinder_mod.page(rows, 'all' if prof == 'mine' else prof, arg('learn', 'unknown'), arg('how', 'all'),
+                                    arg('ahead', '') == '1', arg('sort', 'worth'), max(0, int(arg('offset', '0'))),
+                                    min(500, max(1, int(arg('limit', '50')))))
+        out.update(profession=prof, mine=mine, next_name=self._recipe_next,
+                   professions=sorted({r['profession'] for r in self._recipe_rows}),
+                   known_listed=sorted({r['profession'] for r in self._recipe_rows if r['known'] is not None}),
+                   settings={'world_mobs': recipefinder_mod.WORLD_MOBS, 'world_chance': recipefinder_mod.WORLD_CHANCE})
+        return out
+
     def professions(self) -> dict:
         """Profession advisor: every primary profession now and at full skill, and the cost of getting there."""
         s = self.effective_settings()[0]
@@ -904,6 +941,8 @@ def make_handler(app: App):
                     return self._json(app.professions())
                 if url.path == '/api/levelling':
                     return self._json(app.levelling(qs))
+                if url.path == '/api/recipes':
+                    return self._json(app.recipes(qs))
                 if url.path == '/api/alts':
                     return self._json(app.alts(qs))
                 if url.path == '/api/investments':
