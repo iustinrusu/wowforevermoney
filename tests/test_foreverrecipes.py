@@ -273,6 +273,31 @@ class RecipeSourcesTests(unittest.TestCase):
         self.assertEqual(foreverrecipes.find_how(foreverrecipes.sources(self.fr, 9999, 'A')), '')
         self.assertIsNone(foreverrecipes.sources(None, 3397))
 
+    def test_vendor_prices_in_forever_recipes_newer_form(self):
+        # since its December 2026 data ForeverRecipes writes each price as a list of {amount, kind, name}; the app read
+        # that as no price at all until 2026-12-11 (69 recipes had no learning cost)
+        newer = WHERE_SOURCES.replace(
+            '[3734]={[20]="1600 copper",[21]="40 Merchant\'s Favor"},',
+            '[3734]={[20]={{["amount"]=1600,["kind"]="money"}},'
+            '[21]={{["amount"]=40,["id"]=3402,["kind"]="currency",["name"]="Merchant\'s Favor"}}},')
+        self.assertNotEqual(newer, WHERE_SOURCES)
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / 'Recipes.lua').write_text(WHERE_RECIPES, encoding='utf-8')
+            (d / 'Sources.lua').write_text(newer, encoding='utf-8')
+            (d / 'Npcs.lua').write_text(WHERE_NPCS, encoding='utf-8')
+            fr = foreverrecipes.load(d)
+        s = foreverrecipes.sources(fr, 3397, 'A')
+        self.assertEqual([(v['name'], v['copper'], v['cost_text']) for v in s['sold_by']],
+                         [('Pattern Seller', 1600, '1600 copper'), ('Favor Seller', None, "40 Merchant's Favor")])
+        text = foreverrecipes._cost_text
+        self.assertEqual(text([{'amount': 5, 'id': 9, 'kind': 'item', 'name': 'Carved Centaur Totems'},
+                               {'amount': 300, 'kind': 'money'}]), '5 Carved Centaur Totems + 300 copper')
+        self.assertIsNone(foreverrecipes._copper(text([{'amount': 5, 'kind': 'item', 'name': 'Beads'},
+                                                        {'amount': 300, 'kind': 'money'}])))   # not gold alone
+        self.assertEqual(text({'amount': 75, 'kind': 'money'}), '75 copper')
+        self.assertEqual((text('1600 copper'), text(None)), ('1600 copper', ''))
+
 
 if __name__ == '__main__':
     unittest.main()

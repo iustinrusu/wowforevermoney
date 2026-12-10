@@ -46,7 +46,7 @@ class ForeverRecipesData:
     # where recipes come from (Sources.lua, Npcs.lua)
     teach: dict[int, list] = field(default_factory=dict)          # spell -> recipe items that teach it
     sellers: dict[int, list] = field(default_factory=dict)        # recipe item -> [npc]
-    vendor_costs: dict[int, dict] = field(default_factory=dict)   # recipe item -> {npc: "200 copper" / "40 Merchant's Favor"}
+    vendor_costs: dict[int, dict] = field(default_factory=dict)   # recipe item -> {npc: "200 copper" / "40 Merchant's Favor"} (_cost_text)
     drops: dict[int, list] = field(default_factory=dict)          # recipe item -> [(npc, chance in %)], top 5 recorded
     other_drops: dict[int, list] = field(default_factory=dict)    # recipe item -> [(chest or container, chance % or None)]
     quest_rewards: dict[int, list] = field(default_factory=dict)  # recipe item -> [quest]
@@ -100,7 +100,7 @@ def load(data_dir: Path) -> ForeverRecipesData:
         out.automatic = {int(k) for k, v in (d.get('AutomaticRecipes') or {}).items() if v}
         ints = lambda v: [int(x) for x in _seq(v) if isinstance(x, (int, float))]
         out.sellers = {int(k): ints(v) for k, v in (d.get('Sellers') or {}).items()}
-        out.vendor_costs = {int(k): {int(n): str(c) for n, c in v.items()} for k, v in
+        out.vendor_costs = {int(k): {int(n): _cost_text(c) for n, c in v.items()} for k, v in
                             (d.get('RecipeVendorCosts') or {}).items() if isinstance(v, dict)}
         out.drops = {int(k): [(int(r[0]), float(r[1]) if isinstance(r[1], (int, float)) else None)
                               for r in map(_seq, _seq(v)) if len(r) >= 2 and r[0]]
@@ -146,6 +146,20 @@ def load(data_dir: Path) -> ForeverRecipesData:
         out.de_eligible = {int(k) for k, v in (d.get('DisenchantEligible') or {}).items() if v}
         out.de_excluded = {int(k) for k, v in (d.get('DisenchantExcluded') or {}).items() if v}
     return out
+
+
+def _cost_text(c) -> str:
+    """A vendor's price for a recipe item as text: '200 copper', "40 Merchant's Favor", or both joined by ' + '.
+    ForeverRecipes wrote it as that text, and since its December 2026 data as a list of {amount, kind 'money' /
+    'currency' / 'item', name}; until 2026-12-11 the app read the new form as nothing (no vendor price at all)."""
+    if isinstance(c, str):
+        return c
+    parts = []
+    for e in ([c] if isinstance(c, dict) and 'kind' in c else _seq(c)):
+        if isinstance(e, dict) and isinstance(e.get('amount'), (int, float)):
+            n = int(e['amount'])
+            parts.append(f'{n} copper' if e.get('kind') == 'money' else f"{n} {e.get('name') or e.get('kind') or '?'}")
+    return ' + '.join(parts) if parts else ''
 
 
 def _copper(text) -> int | None:

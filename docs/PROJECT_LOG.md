@@ -24,6 +24,13 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 ForeverRecipes' vendor prices are read in both forms (found while building the recipe finder).**
+  Its December 2026 data writes each recipe item's price as a list of {amount, kind 'money' / 'currency' / 'item',
+  name} where it used to write "1600 copper"; the app turned the list into its text form and never found a gold
+  price, so every ForeverRecipes vendor read as "a price not known" (854 vendor entries in gold, 628 in Merchant's
+  Favor, 100 in items). `foreverrecipes._cost_text` turns either form into the old text ("40 Merchant's Favor",
+  "5 Carved Centaur Totems + 300 copper"); only gold alone counts as a gold price.
+
 - **2026-12-10 Server phase tracker (strategy item 4; the user: "Yes, phase tracker").** `wfm/progression.py`. The
   stage comes from Forever data only, in WoW Classic's order (levelling, many players at 60, Molten Core and Onyxia,
   Blackwing Lair, Zul'Gurub, Ahn'Qiraj, Naxxramas): a raid counts as run when any of its own drops sells 1+ a day in
@@ -1445,6 +1452,15 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** ForeverRecipes' vendor prices in its newer form (Decisions). `wfm/foreverrecipes.py`: `_cost_text`
+  in `load`. Test: `tests/test_foreverrecipes.py` (both forms, mixed prices, an item price); 11 pass. Before and after on
+  the same data: 69 recipes get a learning cost from a vendor (were "drop / not on AH": Mithril Warhammer 75s at
+  Martha Wellsworth, Stormcarver 10g at Meilosh, Jagged Obsidian Shield 5g at Lieutenant General Andorov, limited
+  stock); no craft row's profit a day changes; one craft row gains "slow to pay back" (craft 1297126, its price now
+  known). Levelling 1-300: Leatherworking 23g 14s -> 22g 11s, Tailoring 152g 57s -> 149g 73s, Blacksmithing
+  209g 26s -> 209g 16s (cheaper vendor patterns now count); the other professions unchanged, none has a recipe left
+  to find.
 
 - **2026-12-10** (eighth part) Server phase tracker, strategy item 4 (Decisions, Verified facts). New
   `wfm/progression.py` (`load`, `endgame_share`, `raid_status`, `estimate`, `item_rows`, `build`, `events`,
