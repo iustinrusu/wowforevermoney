@@ -38,7 +38,11 @@ SECTIONS = ('items', 'objects', 'npcs')
 PAGE_TYPE = {'item': 'items', 'object': 'objects', 'npc': 'npcs'}
 MIN_LOOTED = 10          # rows from fewer loots than this are not kept
 SOLID = 50               # a rate from fewer loots than this is a small sample
-MAX_ROWS = 60            # rows kept per tab (most looted first)
+MAX_ROWS = 60            # rows kept per tab listing sources (the mobs, objects or zones an item comes from)
+# rows kept per tab listing items (a mob's drops, a box's or chest's contents): the long tail of rare items is worth a
+# lot together (2026-12-11, session 16: a Large Mithril Bound Chest's rows past the 60th held 24s of its 62s, a
+# Thorium Lockbox's 29s of 1g 48s), so these keep what the reader keeps
+ITEM_ROWS = 300
 # Wowhead's entity types (listview template.entityType) -> what a tab's rows are
 ENTITY = {1: 'npc', 2: 'object', 3: 'item', 7: 'zone'}
 # tab id -> kind of its rows, for item pages saved before the entity type was recorded
@@ -50,7 +54,8 @@ ABOUT = ('Wowhead Forever pages read by hand in the browser pane. items: every s
          'chest or pool contains; npcs: what a mob drops. Row: id (the mob, object, zone or item), count = loots that '
          'had the item, outof = times that source was looted or opened, stack = Wowhead\'s stack-size spread (%). '
          f'Classic Era rows and rows from fewer than {MIN_LOOTED} loots are left out (tab counts "classic" and '
-         f'"small"); at most {MAX_ROWS} rows per tab, most looted first.')
+         f'"small"); at most {MAX_ROWS} rows per tab of sources and {ITEM_ROWS} per tab of items (a mob\'s drops, a '
+         f'box\'s contents), most looted first.')
 
 _TAB_ID = re.compile(r'^[a-z][a-z-]{0,39}$')
 _DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -200,7 +205,7 @@ def clean_page(page: dict) -> dict:
         out['tabs'][tid] = {'kind': kind, 'total': _int(tab.get('total', len(tab['rows']))),
                             'classic': _int(tab.get('classic', 0)), 'small': _int(tab.get('small', 0)) + small,
                             'note': re.sub(r'<[^>]+>', '', _text(tab.get('note') or '', 300)),
-                            'rows': rows[:MAX_ROWS]}
+                            'rows': rows[:ITEM_ROWS if kind == 'item' else MAX_ROWS]}
     if page.get('sells') is not None:
         if not isinstance(page['sells'], list):
             raise ValueError('sells must be a list')
@@ -295,6 +300,15 @@ def _add(out: dict, sid: int, item: int, r: dict, info: dict, read: str) -> None
     s['read'] = min(s['read'], read)                 # the oldest page behind this source
 
 
+def _was_cut(tab: dict) -> bool:
+    """Did the tab keep fewer Forever rows than Wowhead showed (a row limit, of the reader or of an older import)?
+    Rows Wowhead marks as Classic Era and rows from too few loots don't count as cut."""
+    total = tab.get('total')
+    if total is None:
+        return len(tab.get('rows') or []) >= MAX_ROWS
+    return len(tab.get('rows') or []) < total - (tab.get('classic') or 0) - (tab.get('small') or 0)
+
+
 def _bigger_samples(s: dict, old: dict, capped: bool) -> None:
     """A source's own page against the item pages' rows about it: per item, the bigger sample wins (2026-12-06, the
     user: "Yes, fix it here"). The pages are read on different days: Plague Monstrosity's own page (2026-11-27) had
@@ -364,7 +378,7 @@ def _sources(data: dict, item_tabs: tuple[str, ...] | None, kind: str, own_secti
                     _add(out, sid, r['id'], r, info, page.get('read', ''))
         if sid in out:
             out[sid]['complete'] = True
-            _bigger_samples(out[sid], old, any(len(t['rows']) >= MAX_ROWS for t in tabs))
+            _bigger_samples(out[sid], old, any(_was_cut(t) for t in tabs))
     for s in out.values():
         s['small_sample'] = s['looted'] < SOLID
     return out

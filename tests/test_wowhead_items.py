@@ -185,8 +185,9 @@ class TableTests(unittest.TestCase):
         self.assertEqual(vein['stacks_from_other'], set())
 
     def test_a_drop_the_mobs_cut_page_may_not_show_is_kept_from_the_item_page(self):
-        many = [row(30000 + i, 100 - i, 617) for i in range(wi.MAX_ROWS)]   # the tab keeps MAX_ROWS rows at most
-        data, _, _ = wi.merge(self.data, {f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'rows': many}})})
+        many = [row(30000 + i, 100 - i, 617) for i in range(wi.MAX_ROWS)]   # Wowhead showed 200, the reader kept 60
+        data, _, _ = wi.merge(self.data, {f'npc={MOB_A}': page('Mob A', {'drops': {'kind': 'item', 'total': 200,
+                                                                                    'rows': many}})})
         mob = wi.mob_drops(data)[MOB_A]
         self.assertAlmostEqual(mob['items'][CLOTH], 0.375)             # 100 kills < 617, but the page was cut
         self.assertEqual(mob['from_item_pages'], {CLOTH})
@@ -270,6 +271,29 @@ class NodeCombineTests(unittest.TestCase):
 
     def test_nothing_known_counts_one_of_its_herb_or_ore(self):
         self.assertEqual(nodes.combine({}, None, 1.0, ORE), ({ORE: 1.0}, {ORE: 'assumed'}))
+
+
+class RowLimitTests(unittest.TestCase):
+    """2026-12-11 (session 16): a tab of items keeps its long tail; a tab of sources keeps the 60 most looted."""
+
+    def test_a_chests_contents_keep_their_tail(self):
+        rows = [row(30000 + i, 200 - i, 3766) for i in range(89)]                # 89 Forever rows, 137 Classic
+        data, _, _ = wi.merge({}, {'object=153454': page('Solid Chest', {'contains': {
+            'kind': 'item', 'total': 226, 'classic': 137, 'rows': rows}})})
+        tab = data['objects']['153454']['tabs']['contains']
+        self.assertEqual(len(tab['rows']), 89)
+        self.assertFalse(wi._was_cut(tab))                                     # 226 - 137 = 89: all of them
+
+    def test_a_tab_of_sources_keeps_sixty(self):
+        rows = [row(40000 + i, 50, 100 + i) for i in range(90)]
+        data, _, _ = wi.merge({}, {str(CLOTH): page('Mageweave Cloth', {'dropped-by': {'kind': 'npc', 'rows': rows}})})
+        self.assertEqual(len(data['items'][str(CLOTH)]['tabs']['dropped-by']['rows']), wi.MAX_ROWS)
+
+    def test_was_cut(self):
+        self.assertTrue(wi._was_cut({'total': 217, 'classic': 60, 'small': 0, 'rows': [{}] * 120}))   # reader kept 120
+        self.assertFalse(wi._was_cut({'total': 35, 'classic': 21, 'small': 0, 'rows': [{}] * 14}))
+        self.assertFalse(wi._was_cut({'total': 20, 'classic': 4, 'small': 2, 'rows': [{}] * 14}))   # small rows left out
+        self.assertTrue(wi._was_cut({'rows': [{}] * 60}))                     # an old page without counts: at the cap
 
 
 class MobFarmingTests(unittest.TestCase):

@@ -24,6 +24,14 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 Tabs of items keep their long tail (found in reading session 16).** The importer kept the 60 most looted
+  rows of every tab. For a tab listing sources (the mobs an item drops from) that is fine; for a tab listing items (a
+  mob's drops, a box's or chest's contents) the tail of rare items is worth a lot together: past the 60th row a Large
+  Mithril Bound Chest held 24s of its 62s, a Thorium Lockbox 29s of 1g 48s. Now tabs of items keep 300 rows
+  (`wowhead_items.ITEM_ROWS`) and the reader keeps 300 of them (sources: 120 read, 60 kept); a page's own tab counts as
+  cut only when it kept fewer Forever rows than Wowhead showed (`_was_cut`: total - Classic - small), not merely at 60
+  rows. Pages read before today keep their 60 rows until read again.
+
 - **2026-12-11 What boxes give, their coins, quest rewards and locks (checklist B4; the user: "Build B4 first").**
   (1) Box contents, Wowhead Forever first, item by item (the user chose "Keep, labelled, read pages"): each item a box
   gives takes the Wowhead Forever count with the most openings behind it, from the box's own page (its Contains tab,
@@ -1092,6 +1100,15 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-11 (reading session 16) In Forever, the high-level Solid Chests give about 50s an opening (objects 153454
+  Eastern Plaguelands and Winterspring 53s, 153453 Burning Steppes, Western Plaguelands, Azshara 55s, 153451 The
+  Hinterlands, Azshara, Tanaris, Blasted Lands 43s; 3,766-7,737 openings), the Large Mithril Bound Chest 62s (Western
+  Plaguelands, Lockpicking 250); WoW Classic's tables at today's prices said 3-5g, mostly world-drop greens that
+  Forever's chests rarely give (137 of 226 rows on 153454's page are Classic Era only). Boxes (their own pages):
+  Thorium Lockbox 1g 48s, Mithril Lockbox 1g 28s, Reinforced Steel 74s, Steel 48s, Pirate's Footlocker 41s, Oozing Bag
+  23s, Heavy Junkbox 9s (9,177 openings), Sturdy Junkbox 5s. The junkboxes' pages list 120 Forever mobs each under
+  "Pick pocketed from".
+
 - 2026-12-11 (checklist B4) Forever's Lock table (wago.tools, build 1.60.1.71346): a slot of type 2 with index 1 is
   Lockpicking and holds the skill: Battered Junkbox 1, Worn 70, Sturdy 175, Heavy 250; Steel Lockbox 175, Reinforced
   Steel, Mithril, Thorium and Eternium Lockboxes 225. Items' Wowhead Forever pages carry "Contained in" rows (count of
@@ -1539,6 +1556,15 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (sixth part) Wowhead reading session 16 (the user: "Yes, read now"): 20 pages, 2 minutes apart, no
+  block; list and results in `docs/plans/material-coverage.md` (Progress, session 16). Tabs of items keep 300 rows
+  (decision above; `ITEM_ROWS`, `_was_cut`, the reader's 300 for tabs of items: its SHA-256 is now 284332420e...),
+  batch imported again. Effect on the same prices (`tools/compare_pages.py`): coverage 122 -> 125 of 347 traded
+  materials, mob rows 1,472 -> 1,506 (832 with a gold an hour), 342 rows changed; Top picks: Deadwind Warlock out
+  (steady 41g 77s -> 12g 14s), Dust Stormer and Fish in Tanaris in. Tests: 3 new (`RowLimitTests`), one updated; 661
+  pass. Also answered (the user's questions): mobs plus chests by zone for a rogue (Eastern Plaguelands best), and
+  pickpocketing should count for a rogue (next).
 
 - **2026-12-11** (fifth part) Checklist B4 (decision above): `wfm/classicrewards.py` (cache
   data/classicdb/rewards.json, 557 KB, built from the dump the app already has in 2.7 s), `valuation.merge_contents`

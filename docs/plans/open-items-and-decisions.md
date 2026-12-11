@@ -30,7 +30,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       Pearl 5500; 20 read on 2026-11-15).
 - [x] A2. (done 2026-11-20: "some skins not counted" is gone from all 40 skinning spots) The 4 skinning items left:
       Black Whelp Scale (7286), Worn Dragonscale (8165), Green Dragonscale (15412), Chimera Leather (15423).
-- [ ] A3. (2026-12-11, session 15: Floating Wreckage 180751, not checked before, no Contains tab either.)
+- [ ] A3. (2026-12-11, session 16: Floating Wreckage 180901, no Contains tab either.)
+      (2026-12-11, session 15: Floating Wreckage 180751, not checked before, no Contains tab either.)
       (2026-12-10, session 14: Floating Wreckage 180685, not checked before, no Contains tab either.)
       (2026-12-09, session 13: Firefin Snapper School 180657, not checked before, no Contains tab either.)
       (2026-12-07, session 12: Stonescale Eel Swarm 180712, not checked before, no Contains tab either.)
@@ -55,6 +56,8 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       bigger sample gives no stack sizes, the other page's average stack is used; Marefoil 1.81 a gather again. Left:
       Dreamfoil and Death Lotus on this node count one each until their pages, read 2026-11-14, are read again.)
 - [ ] A5. Mobs' own pages, so mob farming counts every drop (coins, gray items, gear), not only materials.
+      (2026-12-11, session 16: Deadwind Warlock re-read, 1,803 kills now (80 Forever drops, was 19 from 160 kills);
+      next: Eyeless Watcher and Death Singer in Eastern Plaguelands, the user's farm.)
       (2026-12-11, session 15: 5 more, Dredge Striker 15g 63s an hour, Dredge Crusher 11g 33s, Frostsaber 16g 06s,
       Deathlash Scorpid 3g 52s -> 20g 20s (24th of 1,470 mob rows), Twilight Geolord 2g 24s -> 13g 07s. 54 mob pages
       in all.)

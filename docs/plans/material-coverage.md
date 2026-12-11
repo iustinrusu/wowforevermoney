@@ -76,6 +76,27 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   Eastern Plaguelands 8), Solid Chest 153451 (The Hinterlands 20, Azshara 13, Tanaris 13, Blasted Lands 5), Large
   Mithril Bound Chest 153468 (Western Plaguelands 3, Lockpicking 250). The app values them at 10-25s an opening (only
   the materials whose pages list them); WoW Classic's tables say about 3-5g, mostly world-drop greens. Then the queue.
+- Session 16 (2026-12-11; the user: "Yes, read now"): 20 pages, 2 minutes apart, no block. The 8 boxes (Heavy Junkbox
+  16885: Contains from 9,177 openings, 14 Forever rows; Sturdy Junkbox 16884: 6,302; Thorium Lockbox 5759: 1,526;
+  Reinforced Steel 4638: 704; Mithril 5758: 876; Steel 4637: 939; Pirate's Footlocker 9276: 7,110; Oozing Bag 20768:
+  2,028; the junkboxes' pages also list 120 Forever mobs each under "Pick pocketed from"), Deadwind Warlock npc 7372
+  (80 Forever drop rows from 1,803 kills, was 19 from 160; 4 pickpocket rows), the four chests (objects 153454: 89
+  Forever rows of 226, 153453: 90 of 167, 153451: 81 of 139, 153468 Large Mithril Bound Chest: 120+ of 172), one pool,
+  object 180901 Floating Wreckage (no Contains tab: A3 stays paused), and the queue's top 6 (items 15410 Scale of Onyxia,
+  9036 Magic Resistance Potion, 9179 Elixir of Greater Intellect: no Forever mob drops yet; 12799 Large Opal, 12431
+  Winterfall E'ko, 15772 Pattern: Devilsaur Leggings). The tab's storage was empty: reader set up from the file
+  (SHA-256 3a63f75e... matched), `wfm_go3` written again. Batch saved with `tools/receive_batch.py` (82,805
+  characters, SHA-256 46eaa5b0... matched the tab's), kept in the tab as `wfm_pages_saved_016`; `wfm_pages` NOT
+  cleared (clear it on the next session's first page). Pages: 257 items, 15 objects, 54 npcs. Found: the importer kept
+  60 rows a tab, which cut 20-40% of a box's or chest's worth (its long tail of rare items); tabs of items now keep 300
+  and the reader keeps 300 of them (its SHA-256 is now 284332420e...), and the batch was imported again. Results: the
+  high-level Solid Chests are worth about 50s an opening in Forever (WoW Classic's tables said 3-5g), the Large Mithril
+  Bound Chest 62s, Thorium Lockbox 1g 48s, Mithril Lockbox 1g 28s, Heavy Junkbox 9s; Deadwind Warlock steady 41g 77s ->
+  12g 14s an hour (a recipe that looked common in 160 kills is rare in 1,803). Coverage 122 -> 125 of 347 traded
+  materials; mob rows 1,472 -> 1,506. **Next:** Eyeless Watcher and Death Singer (Eastern Plaguelands; the user farms
+  them: grey items and Thorium Lockboxes, about 2g an hour in the app from item pages alone), then the queue from the
+  top (Robes of Insight 940, Pattern: Mooncloth Bag 14499, Rockshard Pellets 11630, Greater Mana Potion 6149, ...)
+  and the next pool.
 - Session 14 (2026-12-10, to-do C1, started from another session): 20 pages, 2 minutes apart, no block. First object
   566788, the Marefoil herb node in Mount Hyjal: gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45,
   Death Lotus 23 (one gather in 16); its tab is called Herbalism, not Contains (the importer reads both). Then the

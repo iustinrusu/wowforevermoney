@@ -57,7 +57,8 @@
                  r.location != null ? r.location : null, r.classification != null ? +r.classification : null, spread(r)]);
     }
     rows.sort((a, b) => b[2] - a[2] || b[1] - a[1]);
-    tabs[id] = { kind, total: data.length, classic, note: String(lv.note || '').replace(/<[^>]+>/g, '').slice(0, 300), rows: rows.slice(0, 120) };
+    // a tab of items (a mob's drops, a box's contents) keeps its long tail of rare items: together they are worth a lot
+    tabs[id] = { kind, total: data.length, classic, note: String(lv.note || '').replace(/<[^>]+>/g, '').slice(0, 300), rows: rows.slice(0, kind === 'item' ? 300 : 120) };
   }
   const box = [...document.querySelectorAll('.infobox')].map(e => e.innerText).join('\n');
   const qf = box.indexOf('Quick Facts') >= 0 ? box.slice(box.indexOf('Quick Facts')) : box;

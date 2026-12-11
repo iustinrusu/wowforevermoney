@@ -109,8 +109,10 @@ C1. [ ] (in progress: the top 100 and the 4 skinning items done 2026-11-20; 2 mi
        2026-12-11, session 15: Dreamfoil and Death Lotus re-read (Mount Hyjal herbs 28g 98s -> 37g 59s an hour), the
        queue's top 17 (Dredge Striker and Crusher, Frostsaber, Deathlash Scorpid 20g 20s an hour, Twilight Geolord,
        world-drop gear, Aquamarine, Sandworm Meat), Floating Wreckage 180751 (still no pool loot).
-       Next: the reading queue from the top (Winterfall E'ko, Gryphonwing Long Bow, Cursed Mage, ...) and the next pool,
-       180901; see the plan's Progress section)
+       2026-12-11, session 16: the 8 boxes valued from your own openings (their own pages now), Deadwind Warlock again,
+       four high-level chests (about 50s an opening in Forever), pool 180901 (no pool loot), the queue's top 6; tabs of
+       items now keep their long tail (300 rows, was 60).
+       Next: Eyeless Watcher and Death Singer, then the reading queue from the top; see the plan's Progress section)
        **Forever source data for every material** (fixes "some skins not counted", pool loot, mob drops, node
        yields; the user's top priority for data accuracy, 2026-11-14): `docs/plans/material-coverage.md`. Work in the
        order at the top of that file: other Forever data sources, the item-page data format, 5 top pages a session
