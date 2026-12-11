@@ -140,6 +140,12 @@ C4. [x] (skipped by the user on 2026-12-11: "I think we can skip raids", then "a
        Dark Rune and Righteous Orb (#1 and #4 of the missing materials by traded value) drop only in Scholomance and
        Stratholme. Dungeon gear also tops Biggest markets.
 
+C5. [ ] **Farm areas, "goldilocks farms"** (the user's idea, 2026-12-11: "a system that also takes spawn coordinates
+       and finds concentrated areas that contain multiple mobs, chests, etc."; the user: "Later"):
+       `docs/plans/farm-areas.md`. Dense spots per zone from Forever spawn points, kills spread over what spawns there
+       and capped by respawn (the cap on mob rows is done), chests and nodes shown beside, centre coordinates for a
+       waypoint. A prototype ran on Eastern Plaguelands.
+
 ## Done (details in the project log's change log)
 
 - 2026-11-19: every recipe in the game in the levelling path with where to learn it; levelling overhaul; Biggest
