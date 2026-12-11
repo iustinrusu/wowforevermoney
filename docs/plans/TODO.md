@@ -23,8 +23,10 @@ H1. [ ] **Farm meter: loot picked up in combat may count no gold** (the user, 20
        cache is skipped while `GetItemInfo` has no data, but the loot already counted stays at 0. Likely causes to
        confirm: an item seen for the first time (item data not loaded yet: no vendor price), or TSM's API answering
        nothing in combat or while it loads.
-       Steps: (1) ask the user for a `/reload` after a session with in-combat loot, then read `ForeverMoneyBridgeDB.log`
-       (CLAUDE.md: addon logs first) for loot counted at 0 or "none" and whether it happened in combat; (2) fix: keep
+       Steps: (1) read the log the user saved for this with a `/reload` on 2026-12-11 (13:24): a copy of the whole
+       SavedVariables file is kept in `data/meter_log_2026-12-11.lua` (not read yet; the live log keeps only its last 600
+       lines), `ForeverMoneyBridgeDB.log` (CLAUDE.md: addon logs first), for loot counted at 0 or "none" and whether it
+       happened in combat; (2) fix: keep
        loot priced 0 or "none" in a queue (item, count, when) and price it again on `GET_ITEM_INFO_RECEIVED` for that
        item, on leaving combat (`PLAYER_REGEN_ENABLED`) and on a short timer, then add the difference to the session's
        totals (gold an hour, items, the top items list) and log it; keep the cache only for real prices; (3) tests in
