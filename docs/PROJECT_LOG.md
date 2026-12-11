@@ -24,6 +24,18 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 Pick Pocket counts on mob farming rows for a rogue (the user: "will this gold per hour farms include
+  pickpocketing too for rogues? I think it should").** One pick before each kill: what Wowhead Forever recorded a pick
+  of that mob giving (the mob's own Pickpocketing tab, or items' "Pick pocketed from" rows: each junkbox's page lists
+  120 mobs), junkboxes at what they hold (their own pages, session 16), added to the value per kill and the gold an
+  hour when the character you play is a rogue (its class from ForeverMoneyBridge, `profile.apply` -> setting `class`);
+  other classes see it in the row's details, not counted (flags `pickpocket`, `pickpocket_extra`). An item's pick rate
+  counts only from 50+ picks (a mob's own tab can rest on 15: Twilight Master; flag `pickpocket_small` when nothing is
+  left to count). The kill pace stays the setting's. Not counted: the coins a pick gives (on no page the app reads; the
+  user's own logs are never rates), which are likely most of a pick's worth, so the pick part is a floor. On the real
+  data 147 mob rows gain about 0.3-1.8g an hour (Winterfall Shaman: a Heavy Junkbox in 9 picks, 99c a pick). Pickpocket
+  runs that pick without killing (the BRD meta) were part of the Dungeons view the user skipped.
+
 - **2026-12-11 Tabs of items keep their long tail (found in reading session 16).** The importer kept the 60 most looted
   rows of every tab. For a tab listing sources (the mobs an item drops from) that is fine; for a tab listing items (a
   mob's drops, a box's or chest's contents) the tail of rare items is worth a lot together: past the 60th row a Large
@@ -1556,6 +1568,13 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (seventh part) Pick Pocket on mob rows for a rogue (decision above): `wowhead_items.pickpocket_loot`,
+  `Engine.mob_spots` (pick per kill, 50+ picks per item), `profile.apply` (class), the mob drawer's "Pick Pocket" table
+  and "Pick Pocket worth" line, flags `pickpocket`, `pickpocket_extra`, `pickpocket_small`, the Mob farming "How this is
+  worked out". Fixed: B4 had added a second `contents_partial` flag text, so one hid the other; one text now fits chests,
+  objects and boxes. Tests: 3 new (`PickpocketTests`); 664 pass. Checked in the browser (Twilight Master's and Winterfall
+  Shaman's drawers, no script errors).
 
 - **2026-12-11** (sixth part) Wowhead reading session 16 (the user: "Yes, read now"): 20 pages, 2 minutes apart, no
   block; list and results in `docs/plans/material-coverage.md` (Progress, session 16). Tabs of items keep 300 rows

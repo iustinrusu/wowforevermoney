@@ -390,6 +390,13 @@ def mob_drops(data: dict) -> dict[int, dict]:
     return _sources(data, ('dropped-by',), 'npc', 'npcs', ('drops',))
 
 
+def pickpocket_loot(data: dict) -> dict[int, dict]:
+    """npc id -> what one pickpocket gives in Forever, in mob_drops' shape: items' "Pick pocketed from" rows (only the
+    items read: a junkbox's page lists 120 mobs) or the mob's own Pickpocketing tab (complete), each item's rate from
+    the page with more picks. Coins aren't on these pages (2026-12-11: the user, "it should include pickpocketing")."""
+    return _sources(data, ('pick-pocketed-from',), 'npc', 'npcs', ('pickpocketing',))
+
+
 def box_contents(data: dict) -> dict[int, dict]:
     """box id -> what one opening gives in Forever, in mob_drops' shape: from items' pages ("Contained in" rows about
     the box: only the items read, a floor) or the box's own page (its Contains tab: complete, every item it gave), each

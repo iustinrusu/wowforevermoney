@@ -1604,6 +1604,10 @@ class Engine:
         """Mob farming, one row per mob: Wowhead Forever "Dropped by" counts from item pages read by hand (only those
         items: a floor until the mob's own page is read), plus a skin if you can skin it. Kills per hour: Settings."""
         mobs = wowhead_items.mob_drops(getattr(self.w, 'forever_pages', None) or {})
+        # what a pickpocket gives (2026-12-11, the user: "it should include pickpocketing" for a rogue): one pick a
+        # kill, counted when the character you play is a rogue, shown otherwise; coins: not on any page, not counted
+        picks = wowhead_items.pickpocket_loot(getattr(self.w, 'forever_pages', None) or {})
+        rogue = str(self.s.get('class') or '').upper() == 'ROGUE'
         # a mob's own page read: every drop it has (greys and gear too) and its Quick Facts: the coins a kill gives
         # ("Worth"), health and level (2026-11-20 reading session, docs/plans/mob-farming-review.md)
         npc_pages = (getattr(self.w, 'forever_pages', None) or {}).get('npcs') or {}
@@ -1629,6 +1633,12 @@ class Engine:
             if can_skin:
                 for i, share in sk['items'].items():
                     per_kill[i] = per_kill.get(i, 0) + share
+            pick = picks.get(npc)
+            # an item's pick rate counts from 50+ picks only (SOLID): a mob's own Pickpocketing tab can rest on 15
+            solid = {i for i, (_, n) in (pick or {}).get('counts', {}).items() if n >= wowhead_items.SOLID}
+            if pick and rogue:
+                for i in solid:
+                    per_kill[i] = per_kill.get(i, 0) + pick['items'][i]
             skin_items = (sk or {}).get('items') or {}
             facts = (npc_pages.get(str(npc)) or {}).get('facts') or {}
             hi = m['max_level'] or qn.get('maxLevel') or (sk or {}).get('max_level')
@@ -1653,7 +1663,18 @@ class Engine:
             rare_value = sum(d['per_kill'] * d['value'] for d in drops if d['rare'])
             skin_value = sum(share * value_of(i) for i, share in skin_items.items())
             coins = int(facts.get('worth') or 0)          # 0 when the page shows none (elementals, most beasts)
-            value = drop_value + (skin_value if can_skin else 0) + coins
+            picked = []
+            if pick:
+                picked = sorted(({'item_id': i, 'name': self.name(i), 'per_pick': round(c, 4), 'value': value_of(i),
+                                  'count': pick['counts'][i][0], 'picked': pick['counts'][i][1],
+                                  'per_hour': round(c * pace, 2), 'rare': c * pace < RARE_PER_HOUR,
+                                  'small': i not in solid}
+                                 for i, c in pick['items'].items()), key=lambda d: (d['small'], -d['per_pick'] * d['value']))
+            pick_value = sum(d['per_pick'] * d['value'] for d in picked if not d['small'])
+            pick_rare = sum(d['per_pick'] * d['value'] for d in picked if d['rare'] and not d['small'])
+            if rogue:
+                rare_value += pick_rare
+            value = drop_value + (skin_value if can_skin else 0) + coins + (pick_value if rogue else 0)
             if value <= 0:
                 continue
             lo = m['min_level'] or qn.get('minLevel') or (sk or {}).get('min_level')
@@ -1674,6 +1695,10 @@ class Engine:
                 flags.append('dungeon')
             if sk and not can_skin:
                 flags.append('skin_extra')
+            if picked and pick_value > 0:
+                flags.append('pickpocket' if rogue else 'pickpocket_extra')
+            elif picked:
+                flags.append('pickpocket_small')       # picks recorded, all from too few to count
             if rare_value > value / 2:
                 flags.append('rare_drops')
             hourly = not ({'elite', 'dungeon'} & set(flags))
@@ -1702,9 +1727,12 @@ class Engine:
                         'rare_items': [{'item_id': d['item_id'], 'name': d['name'], 'one_in': round(d['looted'] / d['count'])
                                         if d['count'] else None, 'per_hour': d['per_hour']}
                                        for d in drops if d['rare'] and d['value'] > 0][:3],
+                        'pickpocket': picked[:10], 'pickpocket_value': int(pick_value), 'pickpocket_counted': rogue,
+                        'pickpocketed': pick['looted'] if pick else 0, 'pickpocket_own_page': bool(pick and pick['complete']),
                         'skin_needed': skin_need, 'kills_per_hour': round(pace, 1),
                         'pace_source': pace_note, 'read': m['read'],
-                        'source': 'Wowhead Forever "Dropped by" counts' + (' and "Skinned from" counts' if sk else '')}))
+                        'source': 'Wowhead Forever "Dropped by" counts' + (' and "Skinned from" counts' if sk else '')
+                                  + (' and "Pick pocketed from" counts' if picked and rogue else '')}))
         return out
 
     def kill_pace(self, per_hour: float, level: int, mob_level, health=None, yours: int | None = None) -> tuple[float, str]:

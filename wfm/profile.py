@@ -130,6 +130,8 @@ def apply(settings: dict, profile: dict) -> tuple[dict, dict]:
         eff['level'] = detected['level'] = int(c['level'])
     if c.get('faction'):
         eff['faction'] = detected['faction'] = 'H' if c['faction'] == 'Horde' else 'A'
+    if c.get('class'):
+        eff['class'] = detected['class'] = str(c['class']).upper()     # 'ROGUE': pickpocketing counts (2026-12-11)
     if c.get('professions'):
         profs = {p: int(v.get('rank') or 0) for p, v in c['professions'].items()}
         detected['professions'] = profs

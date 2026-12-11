@@ -228,3 +228,53 @@ class LockTableTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PickpocketTests(unittest.TestCase):
+    """2026-12-11 (the user: "it should include pickpocketing" for a rogue): one pick before each kill."""
+
+    def rows(self, cls):
+        from tests.test_engine import SETTINGS as ESET, item, make_world
+        from tests.test_wowhead_items import CLOTH
+        w = make_world({})
+        w.gamedata.items[CLOTH] = item(CLOTH, 'Mageweave Cloth', sell=250)
+        w.gamedata.items[BOX] = item(BOX, 'Heavy Junkbox', sell=0)
+        w.gamedata.items[BOX].openable = True
+        w.gamedata.items[GEM] = item(GEM, 'Star Ruby', sell=400)
+        w.forever_pages, _, _ = wi.merge({}, {
+            str(CLOTH): page('Mageweave Cloth', {'dropped-by': {'kind': 'npc', 'rows': [
+                row(MOB_A, 30, 100, minlevel=40, maxlevel=40, location=[33])]}}),
+            # the junkbox's own page: 1 Mageweave an opening; its "Pick pocketed from": 50 of 1,000 picks gave one
+            f'item={BOX}': page('Heavy Junkbox', {'contains': {'kind': 'item', 'rows': [row(CLOTH, 900, 900)]},
+                                                   'pick-pocketed-from': {'kind': 'npc', 'rows': [row(MOB_A, 50, 1000)]}}),
+            # a gem's page: 2 of 15 picks (too few to count)
+            str(GEM): page('Star Ruby', {'pick-pocketed-from': {'kind': 'npc', 'rows': [row(MOB_A, 2, 15)]}})})
+        w.questie.npcs[MOB_A] = {'name': 'Pocket Mark', 'minLevel': 40, 'maxLevel': 40, 'zoneID': 33}
+        e = Engine(w, dict(ESET, level=40, kills_per_hour=60, **({'class': cls} if cls else {})))
+        return e, next(o for o in e.mob_spots({}) if o.detail['npc'] == MOB_A)
+
+    def test_a_rogue_counts_a_pick_each_kill(self):
+        e, o = self.rows('ROGUE')
+        cloth = e.fish_value(4338, {})
+        box = e.fish_value(BOX, {})
+        self.assertEqual(box, cloth)                                 # a junkbox: one Mageweave an opening
+        # 0.3 cloth a kill + 0.05 junkboxes a pick (one pick a kill)
+        self.assertEqual(o.profit_unit, int(0.3 * cloth + 0.05 * box))
+        self.assertIn('pickpocket', o.flags)
+        self.assertTrue(o.detail['pickpocket_counted'])
+        self.assertEqual(o.detail['pickpocket'][0]['item_id'], BOX)
+        self.assertEqual((o.detail['pickpocket'][0]['count'], o.detail['pickpocket'][0]['picked']), (50, 1000))
+        gem = next(x for x in o.detail['pickpocket'] if x['item_id'] == GEM)
+        self.assertTrue(gem['small'])                                # 15 picks: shown, not in the value above
+
+    def test_another_class_sees_it_not_counted(self):
+        e, o = self.rows('MAGE')
+        self.assertEqual(o.profit_unit, int(0.3 * e.fish_value(4338, {})))
+        self.assertIn('pickpocket_extra', o.flags)
+        self.assertFalse(o.detail['pickpocket_counted'])
+        self.assertGreater(o.detail['pickpocket_value'], 0)
+
+    def test_the_class_comes_from_the_addon(self):
+        from wfm.profile import apply
+        eff, det = apply({'character': 'Someone'}, {'characters': {'Someone': {'class': 'rogue', 'level': 60}}})
+        self.assertEqual((eff['class'], det['class']), ('ROGUE', 'ROGUE'))
