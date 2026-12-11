@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 import time
 import urllib.request
 from dataclasses import dataclass, field
@@ -13,7 +14,8 @@ from .paths import DATA
 TABLES = ['ItemSparse', 'Item', 'SkillLine', 'SkillLineAbility', 'SpellEffect', 'SpellReagents', 'SpellName',
           'AreaTable', 'SpellCooldowns', 'SpellCategories', 'SpellCategory', 'UiMap', 'UiMapAssignment',
           'ItemEffect', 'ItemXItemEffect',      # what an item does when used (the Salt Shaker), and its cooldown
-          'SpellTotems', 'TotemCategory']       # tools a recipe needs (Philosopher's Stone, Blacksmith Hammer)
+          'SpellTotems', 'TotemCategory',       # tools a recipe needs (Philosopher's Stone, Blacksmith Hammer)
+          'Map', 'LFGDungeons']                 # which maps are dungeons: Forever's own new dungeons (is_instance)
 USER_AGENT = 'WoWForeverMoney/0.1 (personal gold tool)'
 CREATE_ITEM = '24'
 ITEM_FLAG_HAS_LOOT = 0x4   # ItemSparse Flags_0: the item can be opened (has its own loot)
@@ -61,6 +63,12 @@ def ensure_tables(build: str, log=print) -> Path:
         time.sleep(0.5)  # be polite
     (folder / 'meta.json').write_text(json.dumps({'build': build, 'downloaded': int(time.time())}))
     return folder
+
+
+def missing_tables(build: str) -> list[str]:
+    """The tables a cached build doesn't have yet (the app needs a new one): ensure_tables fetches only these."""
+    folder = build_dir(build)
+    return [t for t in TABLES if not ((folder / f'{t}.csv').exists() and (folder / f'{t}.csv').stat().st_size > 0)]
 
 
 def cached_builds() -> list[str]:
@@ -153,6 +161,9 @@ class GameData:
     # every other spell that makes an item, and why it is not a recipe here: (spell, name, product, count, reagents,
     # how it is cast). interactions.py reports them, so a gap like the Salt Shaker shows up by itself.
     other_creates: list[tuple] = field(default_factory=list)
+    # dungeons, raids and battlegrounds from Forever's own tables (instance_tables): empty = WoW Classic's lists alone
+    instance_maps: set = field(default_factory=set)
+    instance_areas: set = field(default_factory=set)
 
 
 def load(build: str) -> GameData:
@@ -189,6 +200,7 @@ def load(build: str) -> GameData:
         gd.zones[aid] = r.get('AreaName_lang', '')
         gd.zone_parent[aid] = _int(r.get('ParentAreaID'))
         gd.zone_continent[aid] = _int(r.get('ContinentID'))
+    gd.instance_maps, gd.instance_areas = instance_tables(folder)
 
     names = {_int(r['ID']): r.get('Name_lang', '') for r in _rows(folder, 'SpellName')}
     creates: dict[int, tuple[int, float]] = {}
@@ -366,19 +378,46 @@ INSTANCE_MAPS = {30, 33, 34, 36, 43, 47, 48, 70, 90, 109, 129, 189, 209, 229, 23
 # Dungeons and raids whose area the game's AreaTable puts on a continent (the entrance area), while QuestieDB files the
 # dungeon's mobs under it (2026-11-20: Blackrock Spire's 96 mobs, Blackrock Depths 24, Sunken Temple 42 and Onyxia's
 # Lair 3 counted as open-world farms): Blackrock Spire, Blackrock Depths, The Temple of Atal'Hakkar, Onyxia's Lair.
+# The game's Map table names the same four as those maps' own areas (Map.AreaTableID, checked 2026-12-11).
 INSTANCE_AREAS = {1583, 1584, 1477, 2159}
+
+_THE = re.compile(r'^the\s+')
+
+
+def instance_tables(folder: Path) -> tuple[set[int], set[int]]:
+    """Which maps are instances, from Forever's own tables: WoW Classic's (INSTANCE_MAPS), plus every map the game's
+    dungeon finder (LFGDungeons, type 0) names that the Map table makes a dungeon or raid (InstanceType 1 or 2), matched
+    by name ("Hall of Thanes" is the map "The Hall of Thanes"). 2026-12-11: Forever's 9 new dungeons (Blackmaw Hold,
+    Alcaz Prison, The Shaper's Terrace and the rest) had counted as open world, so their mobs got gold an hour and
+    could reach Top picks. Not every instance-typed map: the client keeps other versions' maps, some with areas named
+    like open-world zones (Nightmare Grove's Azshara, Shadow Hold's Felwood), and Storm Cliffs is open world in Forever.
+    Also each instance's own area (Map.AreaTableID), which the AreaTable may put on a continent (Blackrock Spire 1583).
+    Returns (maps, areas); WoW Classic's lists alone when the tables are missing (an older cache)."""
+    if not ((folder / 'Map.csv').exists() and (folder / 'LFGDungeons.csv').exists()):
+        return set(INSTANCE_MAPS), set(INSTANCE_AREAS)
+    key = lambda name: _THE.sub('', (name or '').strip().lower())
+    maps = {_int(r['ID']): r for r in _rows(folder, 'Map')}
+    by_name = {}
+    for mid, r in maps.items():
+        if _int(r.get('InstanceType')) in (1, 2):
+            by_name.setdefault(key(r.get('MapName_lang')), mid)
+    found = set(INSTANCE_MAPS)
+    for r in _rows(folder, 'LFGDungeons'):
+        if _int(r.get('TypeID')) == 0 and key(r.get('Name_lang')) in by_name:
+            found.add(by_name[key(r.get('Name_lang'))])
+    areas = set(INSTANCE_AREAS) | {_int(maps[m].get('AreaTableID')) for m in found
+                                   if m in maps and _int(maps[m].get('AreaTableID'))}
+    return found, areas
 
 
 def is_instance(gd: GameData, zone_id: int) -> bool:
-    """A dungeon, raid or battleground: on an instance map, a known instance area, or an area named like one that is
-    (the AreaTable keeps an entrance area beside the instance's own: Blackrock Spire 1583 and 17804)."""
-    if gd.zone_continent.get(zone_id, 0) in INSTANCE_MAPS or zone_id in INSTANCE_AREAS:
-        return True
-    names = gd.__dict__.get('_instance_names')
-    if names is None:
-        names = gd.__dict__['_instance_names'] = {gd.zones.get(a) for a, c in gd.zone_continent.items()
-                                                   if c in INSTANCE_MAPS and gd.zones.get(a)}
-    return gd.zones.get(zone_id) in names
+    """A dungeon, raid or battleground: an area on an instance map (instance_tables: WoW Classic's and the dungeons
+    Forever's own dungeon finder lists), or an instance's own area the AreaTable puts on a continent (Blackrock Spire
+    1583 beside 17804 inside). Not by name: an area named like one on an instance map is not one (2026-12-11: the
+    Deadmines map has an area called Westfall, so open-world Westfall's 162 mobs, its herbs, ore and fishing had counted
+    as a dungeon)."""
+    return (gd.zone_continent.get(zone_id, 0) in (gd.instance_maps or INSTANCE_MAPS)
+            or zone_id in (gd.instance_areas or INSTANCE_AREAS))
 
 
 BOUND = (1, 4)      # ItemSparse Bonding: 1 binds when picked up, 4 a bound quest item

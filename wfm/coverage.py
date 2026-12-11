@@ -144,7 +144,8 @@ def spawn_points(npc: dict | None) -> int:
 
 
 def dungeon_only(engine, iid: int) -> bool:
-    """Every mob QuestieDB (Forever) lists as dropping it lives in a dungeon or raid: for the Dungeons view (to-do C4)."""
+    """Every mob QuestieDB (Forever) lists as dropping it lives in a dungeon or raid: left out of the reading queue,
+    since dungeon runs are not farms the app ranks (the user skipped the Dungeons view and raids, 2026-12-11)."""
     from . import gamedata
     q = engine.q
     npcs = ((q.items.get(iid) if q else None) or {}).get('npcDrops') or []
@@ -183,7 +184,7 @@ def mob_candidates(engine, opps, creatures: dict, best_use: dict, read_npcs: set
         spawns = qn.get('spawns') if isinstance(qn.get('spawns'), dict) else {}
         zones = [int(z) for z in spawns if not gamedata.is_instance(gd, int(z))]
         if not zones:
-            continue                      # not in Forever's open world (dungeons: to-do C4)
+            continue                      # not in Forever's open world (dungeons: not ranked, 2026-12-11)
         hi = int(c['levels'][1] or 0)
         pace, _ = engine.kill_pace(per_hour, max(level, hi - 3), hi)
         parts = []
@@ -215,7 +216,7 @@ def reading_queue(engine, opps, creatures: dict, best_use: dict, read_npcs: set[
     gd = engine.gd
     for r in item_queue or []:
         if dungeon_only(engine, r['item_id']):
-            continue                      # dungeon gear and patterns: the Dungeons view (to-do C4)
+            continue                      # dungeon gear and patterns: dungeon runs are not ranked (2026-12-11)
         it = gd.items.get(r['item_id'])
         lv = getattr(it, 'item_level', 0) if it else 0
         gold = r['market'] * share
@@ -237,7 +238,8 @@ def queue_check(queue: list[dict], kills: float) -> dict:
                        f"a farm), beyond what Forever data shows now; its own page gives every drop, its coins and health. The "
                        f"Classic table only picks the order: it never sets a value. An item without Forever source data: "
                        f"your share of what the region trades of it a day; its page gives every source at once. Left "
-                       f"out: rare and named mobs (under {MIN_SPAWNS} spawn points), items only dungeon mobs drop (the "
-                       f"Dungeons view, to-do C4). {len(queue)} listed ({mobs} mobs)."),
+                       f"out: rare and named mobs (under {MIN_SPAWNS} spawn points), items only dungeon and raid mobs "
+                       f"drop (the app doesn't rank dungeon runs: their loot is split with the group, and a run's length "
+                       f"and the instance limit set the pace). {len(queue)} listed ({mobs} mobs)."),
             'examples': [f"{'Mob' if r['kind'] == 'npc' else 'Item'}: {r['text']} (score {r['score'] / 10000:,.1f}) "
                          f"{r['url']}" for r in queue[:40]]}

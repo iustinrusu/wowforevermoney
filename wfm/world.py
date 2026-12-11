@@ -130,17 +130,20 @@ class World:
             self.wago_checked = int(now)
         wanted = self.client_build or self.wago_latest
         cached = gamedata.cached_builds()
-        if wanted and wanted not in cached:
+        # a new build, or a cached one without a table the app has started to read (Map and LFGDungeons, 2026-12-11)
+        added = False
+        if wanted and (wanted not in cached or gamedata.missing_tables(wanted)):
             try:
                 gamedata.ensure_tables(wanted, self.log)
                 cached = gamedata.cached_builds()
+                added = True
             except Exception as e:
                 self.log(f'Could not download game data for {wanted}: {e}')
         build = wanted if wanted in cached else (cached[-1] if cached else None)
         if not build:
             st.status, st.note = 'error', 'No game data yet and wago.tools could not be reached.'
             return
-        if not self.gamedata or self.gamedata.build != build:
+        if not self.gamedata or self.gamedata.build != build or added:
             self.gamedata = gamedata.load(build)
             self._load_patch_changes()
             self.version += 1
@@ -768,9 +771,9 @@ class World:
         with self.lock:
             build = self.paths.client_build()
             if build != self.client_build or time.time() - self.wago_checked > 24 * 3600:
-                before = self.gamedata.build if self.gamedata else None
+                before = self.gamedata
                 self._safe('gamedata', self._load_gamedata)
-                if (self.gamedata.build if self.gamedata else None) != before:
+                if self.gamedata is not before:       # a new build, or a table fetched for this one: loaded afresh
                     changed.append('gamedata')
                     self._safe('hotfix', self._load_hotfix)      # fresh tables: overlay the server data again
             for name, (fn, files) in self.LOADERS.items():

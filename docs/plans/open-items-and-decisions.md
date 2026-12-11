@@ -182,7 +182,7 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       Diamond: a rare world drop in Forever (1 in 200-1,200 kills). Vulture Gizzard: one Forever mob, 27% of kills.
       Left: a farming row for objects such as the Shellfish Trap.) (2026-11-19) Big markets the app has no way into (Market tab, "only items the app has no way into"): Mote of
       Unstable Magic (215 kinds of mob drop it, 390g traded a day), Shellfish, Pristine Black Diamond, Vulture
-      Gizzard; dungeon gear and patterns belong to the Dungeons view (to-do 8). Each needs its Wowhead Forever page
+      Gizzard; dungeon gear and patterns belonged to the Dungeons view (to-do 8; skipped 2026-12-11). Each needs its Wowhead Forever page
       (Wowhead budget) to become a farming row.
 - [ ] B10. (2026-11-27: the Philosopher's Stone page read. It is the tool for 16 spells: the alchemy transmutes, Flask
       of Petrification, Refined Scale of Onyxia, the Forever-only Transmute: Legionite (Alchemy 275, from a drop) and
@@ -210,7 +210,9 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
 
 ## C. Decisions for the user
 
-- [x] C1. **Decided 2026-11-15: build it, at a lower priority** (to-do 8, after the strategy features).
+- [x] C1. **Decided 2026-12-11: skipped** (the user: "I think we can skip raids", then "actually let's skip dungeons
+      too", after the research in `docs/plans/dungeons-view.md`; to-do C4 closed). Was: **decided 2026-11-15: build it,
+      at a lower priority** (to-do 8, after the strategy features).
       Was "not yet" (2026-11-14). Claude's view: yes for dungeons
       (Dark Rune and Righteous Orb, #1 and #4 of the missing materials by traded value, drop only in Scholomance and
       Stratholme), no for raids (loot shared by 20-40); needs bosses' own Wowhead pages.

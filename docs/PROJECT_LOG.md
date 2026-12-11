@@ -24,6 +24,31 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 Dungeons view and raids: skipped (the user: "I think we can skip raids", then "actually let's skip
+  dungeons too", "Nothing more: just the bug fix").** To-do C4 and checklist C1 are closed. The research and the
+  model (a run's loot at your share, run time guessed per dungeon and editable, bind-on-pickup gear at its vendor price
+  x your chance to win it, rogue pickpocket runs) are kept in `docs/plans/dungeons-view.md` in case it comes back.
+  What stays: dungeon mob and object rows show value per kill or opening only and never reach Top picks; items only
+  dungeon and raid mobs drop stay out of the Wowhead reading queue (Data health says why).
+
+- **2026-12-11 Which areas are dungeons comes from Forever's own tables (bugs found while researching the Dungeons
+  view).** `gamedata.instance_tables`: WoW Classic's instance maps, plus every map the game's dungeon finder
+  (`LFGDungeons`, type 0) names that the `Map` table makes a dungeon or raid, matched by name ("Hall of Thanes" is "The
+  Hall of Thanes"); and each of those maps' own area (`Map.AreaTableID`), which gives exactly the four entrance areas
+  the app knew (Blackrock Spire 1583, Blackrock Depths 1584, Sunken Temple 1477, Onyxia's Lair 2159). Fixed: (1)
+  Forever's 9 new dungeons (City of Dalaran, The Drowned City, Blackmaw Hold, Alcaz Prison, Excavation Site: Wetlands,
+  Ruins of Lordaeron, The Shaper's Terrace, Krol'dok Stronghold, The Hall of Thanes) counted as open world, so their
+  92 mob rows had gold an hour (Blackmaw Devotee 28g 35s, the "best open-world" Mote of Unstable Magic farm of
+  2026-11-20). (2) The rule "an area named like one on an instance map is one" (2026-11-20) made open-world Westfall a
+  dungeon, because the Deadmines map has an area called Westfall: 15 Westfall mob rows, 2 fishing spots, its herbs and
+  ore had no gold an hour (Dust Devil now 3g 84s). It also caught the Great Sea and the dungeons' outside entrance
+  areas, with no rows under them. The name rule is gone. Not every instance-typed map counts: the client keeps other
+  versions' maps (Shadow Hold with areas named Felwood, Nightmare Grove with Azshara), and Storm Cliffs (a raid map in
+  the table) is open world in Forever (2026-11-14). Top picks, the plan and your time value did not change; the
+  reading queue lost 4 items only the new dungeons' mobs drop (Spaulders of Containment, Blueprint: Fermenter,
+  Blueprint: Spinning Wheel, Enchantresses' Spire) and gained 4. A cached build without the new tables fetches them on
+  the next start.
+
 - **2026-12-11 Recipe finder (strategy item 6; the user: "Yes, recipe finder").** `wfm/recipefinder.py`, on the
   Professions tab. One row per recipe of the crafting professions you have to learn (not the ones that come with the
   profession, item uses or tools): every way to learn it (a trainer and ForeverRecipes' fee; vendors, gold or limited
@@ -1044,6 +1069,20 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-11 (Dungeons view research) Forever's client tables (wago.tools, build 1.60.1.71346) say which maps are
+  instances (`Map.InstanceType`: 1 dungeon, 2 raid, 3 battleground), each one's player cap and reset (`MapDifficulty`:
+  Molten Core, Blackwing Lair, Ahn'Qiraj 40 and Naxxramas weekly, code 2; Onyxia code 4, Zul'Gurub and Ruins of
+  Ahn'Qiraj code 3, read as 5 and 3 days in WoW Classic; 5-player dungeons none, Blackrock Spire 10), and every boss by
+  name (`DungeonEncounter`: BRD 22, Stratholme 20, Dire Maul 20, Scholomance 14; all but group fights such as "The
+  Seven" match a QuestieDB mob in the same dungeon). The dungeon finder (`LFGDungeons`) lists Forever's 9 new
+  5-player dungeons (Blackmaw Hold 55-60 in Azshara, The Shaper's Terrace 58-60, Alcaz Prison 48-53; levels from
+  Blizzard's and Icy Veins' previews). QuestieDB has their mobs (Blackmaw Hold 33, all 7 bosses) but no positions
+  inside any instance (one placeholder point per mob), so how many of each mob a run kills has no Forever source; the
+  cMaNGOS Classic dump lists every spawn (Stratholme 472, BRD 1,120, Dire Maul 1,045, critters included). Forever's
+  instance limit is reported as 5 an hour since the 2026-11-20 hotfix (10 before) by MeinMMO, Guided News and
+  Timesaver; Blizzard's own note was not found, and whether it counts per character or account, or has a daily cap, is
+  not known. Wowhead's Pickpocketing tab is saved with every mob page read (13 so far) but not used.
+
 - 2026-12-11 (reading session 15) Dreamfoil's Wowhead Forever page on the Marefoil herb node in Mount Hyjal (object
   566788): 361 of 391 gathers, 1, 2 or 3 a gather at 34/30/36% (about 2.02 a gather); Death Lotus's: 24 of 391
   gathers (one in 16, as the node page said), no stack sizes.
@@ -1443,8 +1482,8 @@ moved into `forever-data-next.md`.
 
 - The full checklist of open work and decisions (the user asked to go through all of it later):
   `docs/plans/open-items-and-decisions.md`.
-- User's idea (2026-11-14): a Dungeons (and raids) view. Claude's view in the change log entry of that day; the user
-  said "not yet" (2026-11-14): ask again before building it.
+- User's idea (2026-11-14): a Dungeons (and raids) view. Skipped by the user on 2026-12-11 (decision of that day);
+  the research and model are in `docs/plans/dungeons-view.md`.
 - Re-read later the 22 pages Wowhead has no Forever rows for yet (Data health lists them after the queue).
 - Mob values are floors until mobs' own pages (Drops tab: coins aside, every drop) are read; nodes are complete once
   their own pages are read (wowhead_items supports `npc=` and `object=` pages).
@@ -1469,6 +1508,20 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (fourth part) Dungeons view (to-do C4): researched, then skipped by the user (decision above); the
+  instance check fixed on the way (decision above): `gamedata.instance_tables`, `missing_tables`, `is_instance`
+  without the name rule, `TABLES` + `Map`, `LFGDungeons`; `World._load_gamedata` fetches tables a cached build lacks
+  and loads afresh, and `poll` re-applies the server data whenever the tables are loaded afresh (it compared builds
+  only). Reading queue text: dungeon-only items are left out because dungeon runs aren't ranked, no longer "for the
+  Dungeons view". Tests: `tests/test_instances.py` (5 new: the game's dungeon list, no tables, is_instance, a mob in
+  Blackmaw Hold, a mob in Westfall), the reading queue's instance test updated (a shared name no longer counts); 645
+  pass. Checked in the browser (Gathering, Mob farming: Dust Devil in Westfall 3g 84s an hour; Blackmaw Devotee value
+  per kill only; Data health's queue text; no script errors; no sideways scroll at 375 px). Downloaded from wago.tools
+  (approved downloads): for the app, `Map.csv` (12,517 bytes) and `LFGDungeons.csv` (7,190 bytes) into
+  data/gamedata/1.60.1.71346; for the research only, into the session's scratch folder, `DungeonEncounter.csv`
+  (19,600), `MapDifficulty.csv` (5,242), `Difficulty.csv` (1,167) and the same two. One web search each for Forever's
+  instance limit and its new dungeons (no Wowhead page read).
 
 - **2026-12-11** (third part) Wowhead reading session 15 (to-do C1; the user: "Reading session 15"). 20 pages, 2
   minutes apart, no block: Dreamfoil and Death Lotus re-read (session 14's leftover), the reading queue's top 17 (5

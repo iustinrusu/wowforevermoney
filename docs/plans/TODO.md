@@ -129,7 +129,10 @@ C3. [ ] (2026-11-15: items 1 (profession advisor), 2 (levelling planner), 3 (ver
        tracker, Investments tab) done; 2026-12-11: 6 (recipe finder, Professions tab) done; left 8, raid-week rhythm
        (needs weeks more history: 1-3 days of each weekday on 2026-12-10). Item 6, the recipe finder, is partly there since 2026-11-19:
        every recipe's sources in the levelling path) **Strategy features**, items 1-10: `docs/plans/strategy-features.md`
-C4. [ ] **Dungeons view** (the user's idea; 2026-11-15: build it, at a lower priority): a "run <dungeon>" row = trash +
+C4. [x] (skipped by the user on 2026-12-11: "I think we can skip raids", then "actually let's skip dungeons too";
+       researched first, model and findings kept in `docs/plans/dungeons-view.md`; on the way, the instance check now
+       comes from Forever's own tables: its 9 new dungeons had counted as open world, open-world Westfall as a dungeon)
+       **Dungeons view** (the user's idea; 2026-11-15: build it, at a lower priority): a "run <dungeon>" row = trash +
        bosses from their own Wowhead Forever pages, your share of a group's loot, runs per hour from Settings, the
        instance limit; dungeon mob rows already exist (flag `dungeon`). Raids later, if at all (shared raid loot).
        Dark Rune and Righteous Orb (#1 and #4 of the missing materials by traded value) drop only in Scholomance and
