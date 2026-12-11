@@ -8,7 +8,31 @@ Each item points to a plan file or carries the full brief. Follow CLAUDE.md's st
 step, commit and push each finished piece, tick it off here and note it in docs/PROJECT_LOG.md. If usage gets
 tight: finish the current piece, commit, update this list, and set a reminder that runs nothing.
 
-**Next: part C.** Parts A and B are done (B2, the UI overhaul, signed off by the user on 2026-11-20).
+**Next: H1 below (high priority), then part C.** Parts A and B are done (B2, the UI overhaul, signed off by the user on
+2026-11-20).
+
+## H. High priority (the user, 2026-12-11)
+
+H1. [ ] **Farm meter: loot picked up in combat may count no gold** (the user, 2026-12-11: "potential gea farm meter
+       issue when looting in combat, gold might not add correctly because tsm tooltip is not displayed in combat ...
+       maybe add to a queue to check price after leaving combat"; "save it as todo and we do it later").
+       What the code does (checked 2026-12-11, ForeverMoneyBridge 1.6.12): the meter doesn't read TSM's tooltip. At
+       loot time `Meter.lua` `price(id)` takes the app's price (Prices.lua, while under 12 hours old), else
+       `TSM_API.GetCustomPriceValue`, else the vendor price from `GetItemInfo` (field 11), and the loot is counted
+       with that number at once (line ~188); a price of 0 ("none") is counted as 0 and never looked at again. The
+       cache is skipped while `GetItemInfo` has no data, but the loot already counted stays at 0. Likely causes to
+       confirm: an item seen for the first time (item data not loaded yet: no vendor price), or TSM's API answering
+       nothing in combat or while it loads.
+       Steps: (1) ask the user for a `/reload` after a session with in-combat loot, then read `ForeverMoneyBridgeDB.log`
+       (CLAUDE.md: addon logs first) for loot counted at 0 or "none" and whether it happened in combat; (2) fix: keep
+       loot priced 0 or "none" in a queue (item, count, when) and price it again on `GET_ITEM_INFO_RECEIVED` for that
+       item, on leaving combat (`PLAYER_REGEN_ENABLED`) and on a short timer, then add the difference to the session's
+       totals (gold an hour, items, the top items list) and log it; keep the cache only for real prices; (3) tests in
+       `tests/test_meter_lua.py` with `tests/addon_harness.lua` (loot in combat with no price, then combat ends and the
+       price arrives: the total goes up once, not twice); (4) bump the addon version (1.6.13), note it in README and
+       `docs/plans/farm-meter.md`, run `python -m wfm.profile` right after so the game gets it, and check in game with
+       the user (`/gea log` or a screenshot after a fight with loot).
+
 
 **Order (the user, 2026-11-19, end of day): first the topics of the 2026-11-19 session (part A), then the
 comprehensive app review (part B), then the rest (part C).** What that session did, all pushed: Salt Shaker and
