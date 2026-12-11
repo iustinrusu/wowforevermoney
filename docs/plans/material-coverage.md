@@ -70,7 +70,12 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   Footlocker 9276, Oozing Bag 20768 (Data health, "Possibly undervalued items", lists them live: "contents_own"). Then
   re-read Deadwind Warlock, npc 7372 (the user, 2026-12-11: "seems incomplete in GEA"): read 2026-11-20 from 160 kills,
   174 of its 193 drop rows were Classic Era then, so only 19 count; its Forever sample has likely grown. Worth doing for
-  other mob pages read in November from small samples too. Then the queue from the top.
+  other mob pages read in November from small samples too. Then the four high-level chests (the user, 2026-12-11: "zones
+  where I can combine mob farming and chest opening ... as a rogue"), each an object page: Solid Chest 153454 (Eastern
+  Plaguelands 17 spots, Winterspring 12), Solid Chest 153453 (Burning Steppes 19, Western Plaguelands 14, Azshara 12,
+  Eastern Plaguelands 8), Solid Chest 153451 (The Hinterlands 20, Azshara 13, Tanaris 13, Blasted Lands 5), Large
+  Mithril Bound Chest 153468 (Western Plaguelands 3, Lockpicking 250). The app values them at 10-25s an opening (only
+  the materials whose pages list them); WoW Classic's tables say about 3-5g, mostly world-drop greens. Then the queue.
 - Session 14 (2026-12-10, to-do C1, started from another session): 20 pages, 2 minutes apart, no block. First object
   566788, the Marefoil herb node in Mount Hyjal: gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45,
   Death Lotus 23 (one gather in 16); its tab is called Herbalism, not Contains (the importer reads both). Then the
