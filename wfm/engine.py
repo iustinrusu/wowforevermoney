@@ -10,7 +10,7 @@ import re
 import time
 from dataclasses import asdict, dataclass, field
 
-from . import anomalies, fishing, gamedata, nodes, plan, pricing, skinning, valuation, wowhead_items
+from . import anomalies, classicspawns, fishing, gamedata, nodes, plan, pricing, skinning, valuation, wowhead_items
 from . import deposits as deposits_mod
 from . import everloot as everloot_mod
 from . import profile as profile_mod
@@ -1645,6 +1645,14 @@ class Engine:
             # a mob above your reach: the pace once you can farm it (at the level its "needs level" note asks for)
             pace, pace_note = self.kill_pace(per_hour, max(level, (hi or 0) - skinning.LEVEL_REACH), hi,
                                              facts.get('health'), level)
+            # no more kills an hour than its spawn points in the zone allow (the user, 2026-12-11: "Yes, cap them")
+            spawn = self.spawn_cap(npc, next((z for z in m['zones'] if z and z > 0), None) or qn.get('zoneID'))
+            capped = bool(spawn and spawn['cap'] < pace)
+            if capped:
+                pace = spawn['cap']
+                pace_note += (f"; at most {spawn['cap']:.0f} an hour here: {spawn['points']} spawn points in the zone "
+                              f"(QuestieDB, Forever) x 60 / {spawn['respawn']:g} minutes to respawn ({spawn['source']}), "
+                              f"standing still")
             value_of = lambda i: self.loot_worth(i, best_use, per_kill.get(i) or skin_items.get(i, 0), pace)
             from_everloot = m.get('everloot_items') or set()
             # with the mob's own page read, a drop whose item page has more kills of this mob takes its rate from there
@@ -1695,6 +1703,8 @@ class Engine:
                 flags.append('dungeon')
             if sk and not can_skin:
                 flags.append('skin_extra')
+            if capped:
+                flags.append('spawn_capped')            # its few spawn points set the pace, not the setting
             if picked and pick_value > 0:
                 flags.append('pickpocket' if rogue else 'pickpocket_extra')
             elif picked:
@@ -1727,6 +1737,8 @@ class Engine:
                         'rare_items': [{'item_id': d['item_id'], 'name': d['name'], 'one_in': round(d['looted'] / d['count'])
                                         if d['count'] else None, 'per_hour': d['per_hour']}
                                        for d in drops if d['rare'] and d['value'] > 0][:3],
+                        'spawn_points': spawn['points'] if spawn else None, 'respawn_min': spawn['respawn'] if spawn else None,
+                        'kill_cap': round(spawn['cap'], 1) if spawn else None,
                         'pickpocket': picked[:10], 'pickpocket_value': int(pick_value), 'pickpocket_counted': rogue,
                         'pickpocketed': pick['looted'] if pick else 0, 'pickpocket_own_page': bool(pick and pick['complete']),
                         'skin_needed': skin_need, 'kills_per_hour': round(pace, 1),
@@ -1734,6 +1746,27 @@ class Engine:
                         'source': 'Wowhead Forever "Dropped by" counts' + (' and "Skinned from" counts' if sk else '')
                                   + (' and "Pick pocketed from" counts' if picked and rogue else '')}))
         return out
+
+    def spawn_cap(self, npc: int, zone: int | None) -> dict | None:
+        """The most kills an hour a mob's spawn points allow, standing still: its spawn points in the zone (QuestieDB,
+        Forever; the zone with the most if the row's zone has none) x 60 / its respawn minutes (WoW Classic's database,
+        classicspawns.py: a labelled guide; the typical open-world respawn for a mob new in Forever). None when its
+        spawn points or every respawn time are unknown. Eastern Plaguelands' 8 Blighted Horror points at 5.75 minutes:
+        83 an hour. Travel between them is not counted, so it is an upper bound (the user, 2026-12-11)."""
+        respawn = getattr(self.w, 'classic_respawn', None) or {}
+        spawns = ((self.q.npcs.get(npc) or {}).get('spawns') if self.q else None) or {}
+        if not respawn or not isinstance(spawns, dict):
+            return None
+        count = lambda pts: sum(1 for p in pts or [] if p and p[0] is not None and p[0] > 0)
+        points = count(spawns.get(zone)) if zone in spawns else max((count(v) for v in spawns.values()), default=0)
+        if not points:
+            return None
+        minutes, source = respawn.get(str(npc)), 'WoW Classic'
+        if not minutes:
+            minutes, source = classicspawns.typical(respawn), 'the typical WoW Classic respawn: this mob is new in Forever'
+        if not minutes:
+            return None
+        return {'points': points, 'respawn': minutes, 'cap': points * 60 / minutes, 'source': source}
 
     def kill_pace(self, per_hour: float, level: int, mob_level, health=None, yours: int | None = None) -> tuple[float, str]:
         """Kills an hour of one mob: the kills-per-hour setting is for a typical normal mob of your level; a mob with

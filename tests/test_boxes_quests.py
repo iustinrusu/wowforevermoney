@@ -278,3 +278,70 @@ class PickpocketTests(unittest.TestCase):
         from wfm.profile import apply
         eff, det = apply({'character': 'Someone'}, {'characters': {'Someone': {'class': 'rogue', 'level': 60}}})
         self.assertEqual((eff['class'], det['class']), ('ROGUE', 'ROGUE'))
+
+
+class SpawnCapTests(unittest.TestCase):
+    """2026-12-11 (the user: "Yes, cap them"): a mob row counts no more kills an hour than its spawn points allow."""
+
+    def row(self, spawns, respawn):
+        from tests.test_engine import SETTINGS as ESET, item, make_world
+        from tests.test_wowhead_items import CLOTH
+        w = make_world({})
+        w.gamedata.items[CLOTH] = item(CLOTH, 'Mageweave Cloth', sell=250)
+        w.forever_pages, _, _ = wi.merge({}, {str(CLOTH): page('Mageweave Cloth', {'dropped-by': {'kind': 'npc', 'rows': [
+            row(MOB_A, 30, 100, minlevel=40, maxlevel=40, location=[33])]}})})
+        w.questie.npcs[MOB_A] = {'name': 'Rare Thing', 'minLevel': 40, 'maxLevel': 40, 'zoneID': 33, 'spawns': spawns}
+        w.classic_respawn = respawn
+        e = Engine(w, dict(ESET, level=40, kills_per_hour=60))
+        return e, next(o for o in e.mob_spots({}) if o.detail['npc'] == MOB_A)
+
+    def test_few_spawn_points_cap_the_pace(self):
+        """4 points in the zone at 6 minutes: at most 4 x 60 / 6 = 40 kills an hour (the setting says 60)."""
+        e, o = self.row({33: [[10, 10], [12, 11], [14, 12], [16, 13]], 40: [[5, 5]] * 9}, {str(MOB_A): 6.0, '1': 5.0})
+        self.assertAlmostEqual(o.detail['kills_per_hour'], 40.0)
+        self.assertEqual((o.detail['spawn_points'], o.detail['respawn_min'], o.detail['kill_cap']), (4, 6.0, 40.0))
+        self.assertIn('spawn_capped', o.flags)
+        self.assertIn('4 spawn points in the zone', o.detail['pace_source'])
+        self.assertEqual(o.gph, int(o.profit_unit * 40))
+
+    def test_enough_points_leave_the_setting(self):
+        e, o = self.row({33: [[10 + i, 10] for i in range(20)]}, {str(MOB_A): 5.0})       # 240 an hour possible
+        self.assertAlmostEqual(o.detail['kills_per_hour'], 60.0)
+        self.assertNotIn('spawn_capped', o.flags)
+
+    def test_a_mob_new_in_forever_takes_the_typical_respawn(self):
+        """Not in WoW Classic's database: the median of every respawn (5 minutes here): 2 points -> 24 an hour."""
+        e, o = self.row({33: [[10, 10], [11, 11]]}, {'1': 5.0, '2': 5.0, '3': 10.0})
+        self.assertAlmostEqual(o.detail['kills_per_hour'], 24.0)
+        self.assertIn('new in Forever', o.detail['pace_source'])
+
+    def test_unknown_points_or_respawns_leave_the_setting(self):
+        e, o = self.row({33: [[-1, -1]]}, {str(MOB_A): 5.0})                                # an instance placeholder
+        self.assertAlmostEqual(o.detail['kills_per_hour'], 60.0)
+        e, o = self.row({33: [[10, 10]]}, {})
+        self.assertAlmostEqual(o.detail['kills_per_hour'], 60.0)
+
+    def test_respawn_table(self):
+        from wfm import classicspawns
+        sql = '''CREATE TABLE `creature` (
+  `guid` int unsigned NOT NULL,
+  `id` mediumint unsigned NOT NULL DEFAULT '0',
+  `map` smallint unsigned NOT NULL DEFAULT '0',
+  `spawntimesecsmin` int unsigned NOT NULL DEFAULT '120',
+  `spawntimesecsmax` int unsigned NOT NULL DEFAULT '120',
+  PRIMARY KEY (`guid`)
+) ENGINE=MyISAM;
+INSERT INTO `creature` VALUES (1,8521,0,300,390),(2,8521,0,300,390),(3,8521,0,600,600),(4,99,1,300,300),(5,7,36,60,60),(6,0,0,300,300),(7,0,0,600,600);
+INSERT INTO `creature_spawn_entry` VALUES (6,5982),(6,5983);
+INSERT INTO `spawn_group` VALUES (10,'Slayers',0,0,0,0,0,0),(11,'Chests',1,0,0,0,0,0);
+INSERT INTO `spawn_group_entry` VALUES (10,5982,0,0,0),(11,1234,0,0,0);
+INSERT INTO `spawn_group_spawn` VALUES (10,7,-1,0),(11,7,-1,0);
+'''
+        d = classicspawns.build_from_lines(sql.splitlines(keepends=True))
+        self.assertEqual(d['8521'], 5.75)              # 5.75, 5.75, 10: the median
+        self.assertEqual(d['99'], 5.0)
+        self.assertNotIn('7', d)                       # map 36: a dungeon
+        self.assertEqual(d['5982'], 10.0)              # spawn point 6 (5 min) and its group's point 7 (10 min): median
+        self.assertEqual(d['5983'], 5.0)
+        self.assertNotIn('1234', d)                    # a group of objects
+        self.assertEqual(classicspawns.typical({'a': 5.0, 'b': 5.75, 'c': 10.0}), 5.75)

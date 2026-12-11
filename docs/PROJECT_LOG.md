@@ -24,6 +24,19 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 A mob row counts no more kills an hour than its spawn points allow (the user: "Yes, cap them"; farm
+  areas: "Later", `docs/plans/farm-areas.md`).** From the user's idea of farming where mobs and chests are close
+  together: a mob row assumed 60 kills an hour of one mob whatever its spawn points, and Eastern Plaguelands has 8
+  Blighted Horror points and 5 Plague Monstrosity points. Now `Engine.spawn_cap`: its spawn points in the row's zone
+  (QuestieDB, Forever) x 60 / its respawn minutes caps the pace, standing still (travel not counted, so still an upper
+  bound). Respawn times: no Forever source, so WoW Classic's database (`wfm/classicspawns.py`: the median over a mob's
+  open-world spawn points, spawn groups included; a mob new in Forever takes the typical 5 minutes), labelled, like
+  the kill pace it caps. No cap when a mob's spawn points are unknown. Flag `spawn_capped` ("few spawn points"). On the
+  real data 240 of 1,507 mob rows are capped: single-spawn named mobs (Withered Protector 41g -> 7g 77s an hour, out of
+  Top picks), event mobs that come back in a day or more (the elemental Invaders 36 hours, Kregg Keelhaul 18), Plague
+  Monstrosity at 52 an hour; Blighted Horror (8 points, 83 an hour) is not capped and enters Top picks, with Scorpok
+  Stinger; Ashmane Boar leaves. Farm areas (a dense spot's mixed mobs, chests shown beside) wait for later.
+
 - **2026-12-11 Pick Pocket counts on mob farming rows for a rogue (the user: "will this gold per hour farms include
   pickpocketing too for rogues? I think it should").** One pick before each kill: what Wowhead Forever recorded a pick
   of that mob giving (the mob's own Pickpocketing tab, or items' "Pick pocketed from" rows: each junkbox's page lists
@@ -1568,6 +1581,14 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (eighth part) Mob rows capped by spawn points and respawn (decision above): `wfm/classicspawns.py`
+  (cache data/classicdb/respawn.json, 6,431 mobs, built in about a second), `World._load_classic` loads it,
+  `Engine.spawn_cap`, the mob row's kills an hour and its plain-words note, detail `spawn_points`, `respawn_min`,
+  `kill_cap`, flag `spawn_capped`, the Mob farming "How this is worked out". `docs/plans/farm-areas.md`: the user's idea,
+  the data, a prototype on Eastern Plaguelands (around 44, 35: about 15g 50s an hour from Monstrous Plaguebats, Blighted
+  Horrors, Plague Monstrosities), the user's answers. Tests: 5 new (`SpawnCapTests`); 669 pass. Checked in the browser
+  (Plague Monstrosity's drawer, no script errors).
 
 - **2026-12-11** (seventh part) Pick Pocket on mob rows for a rogue (decision above): `wowhead_items.pickpocket_loot`,
   `Engine.mob_spots` (pick per kill, 50+ picks per item), `profile.apply` (class), the mob drawer's "Pick Pocket" table

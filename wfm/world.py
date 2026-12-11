@@ -13,7 +13,7 @@ from pathlib import Path
 
 import json
 
-from . import classicdb, classicrewards, gamedata, hotfix
+from . import classicdb, classicrewards, classicspawns, gamedata, hotfix
 from .lua import parse_assignments
 from .paths import DATA, GamePaths
 
@@ -87,6 +87,7 @@ class World:
         self.angler: dict | None = None
         self.classic_fishing: classicdb.ClassicFishing | None = None
         self.classic_rewards: dict = {}      # WoW Classic box coins and quest rewards: shown, never counted (B4)
+        self.classic_respawn: dict = {}      # WoW Classic respawn minutes per mob: caps mob farming paces, labelled
         self.forever_fishing: dict = {}      # zone name -> Wowhead Forever counts (read by hand)
         self.forever_containers: dict = {}   # item id -> what it contains in Forever (Wowhead, read by hand)
         self.forever_skinning: dict = {}     # Wowhead Forever "Skinned from" counts (read by hand)
@@ -470,6 +471,10 @@ class World:
             self.classic_rewards = classicrewards.load_or_build(self.log)
         except Exception as e:
             self.log(f'WoW Classic box coins and quest rewards not read: {e}')
+        try:        # how fast mobs come back (WoW Classic, labelled): caps a mob row's kills an hour (2026-12-11)
+            self.classic_respawn = classicspawns.load_or_build(self.log)
+        except Exception as e:
+            self.log(f'WoW Classic respawn times not read: {e}')
         st.loaded_at = int(time.time())
         if not cf:
             st.status = 'missing'
