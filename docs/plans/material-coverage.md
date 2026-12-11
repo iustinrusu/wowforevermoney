@@ -64,6 +64,13 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   `docs/plans/mob-farming-review.md`. Next: the queue from the top (Winterfall E'ko 12431, Gryphonwing Long Bow 13022,
   Cursed Mage 8524, Greater Mana Potion 6149, Plans: Mithril Spurs 7989, Superior Healing Potion 3928, ...) and the
   next pool, 180901.
+- **First in session 16 (2026-12-11, checklist B4; the user: box pages first, to replace your own openings):** the boxes
+  valued partly from your own few openings, each its own item page (Contains tab): Heavy Junkbox 16885, Sturdy Junkbox
+  16884, Thorium Lockbox 5759, Reinforced Steel Lockbox 4638, Mithril Lockbox 5758, Steel Lockbox 4637, Pirate's
+  Footlocker 9276, Oozing Bag 20768 (Data health, "Possibly undervalued items", lists them live: "contents_own"). Then
+  re-read Deadwind Warlock, npc 7372 (the user, 2026-12-11: "seems incomplete in GEA"): read 2026-11-20 from 160 kills,
+  174 of its 193 drop rows were Classic Era then, so only 19 count; its Forever sample has likely grown. Worth doing for
+  other mob pages read in November from small samples too. Then the queue from the top.
 - Session 14 (2026-12-10, to-do C1, started from another session): 20 pages, 2 minutes apart, no block. First object
   566788, the Marefoil herb node in Mount Hyjal: gathered 368 times, Dreamfoil 341, Marefoil 323, Stranglevine 45,
   Death Lotus 23 (one gather in 16); its tab is called Herbalism, not Contains (the importer reads both). Then the

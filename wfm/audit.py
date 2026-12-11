@@ -347,15 +347,20 @@ def run(world, engine) -> list[dict]:
     engine.valuer(engine.best_uses())
     watch = engine.undervaluation_watch()
     unknown = [u for u in watch if u['issue'] == 'contents_unknown']
+    own = [u for u in watch if u['issue'] == 'contents_own']
     no_value = [u for u in watch if u['issue'] == 'no_value']
     open_it = [u for u in watch if u['issue'] == 'open_it']
     fmt = lambda u: f"{u['name']} ({u['item_id']}): {u['value']}c via {u['how']}; seen in {', '.join(u['where'])}"
-    out.append(_check('Possibly undervalued items', 'warn' if unknown or no_value else 'pass',
+    out.append(_check('Possibly undervalued items', 'warn' if unknown or no_value or own else 'pass',
                       f'{len(unknown)} openable items with unknown Forever contents (valued as a floor), '
-                      f'{len(no_value)} with no known value, {len(open_it)} worth more opened than sold. '
-                      f'Values follow current prices; container contents come from your opened containers '
-                      f'(ForeverMoneyBridge) and Wowhead Forever.',
-                      [fmt(u) for u in unknown + no_value + open_it]))
+                      f'{len(own)} boxes partly valued from the few you opened yourself (their Wowhead Forever pages '
+                      f'are next to read), {len(no_value)} with no known value, {len(open_it)} worth more opened than '
+                      f'sold. Values follow current prices. What a box gives comes from Wowhead Forever first (its own '
+                      f'page, or the items\' pages that list it: a floor until its own page is read); your own openings '
+                      f'(ForeverMoneyBridge) count only for items no Wowhead Forever count has. Coins inside a box and '
+                      f'quest rewards are shown in the item\'s details, never counted (WoW Classic figures; a quest '
+                      f'pays once).',
+                      [fmt(u) for u in unknown + own + no_value + open_it]))
 
     # Forever source data for every material and item (the user's top priority, 2026-11-14)
     try:

@@ -23,10 +23,9 @@ from . import sniper as sniper_mod
 from . import investments as investments_mod
 from . import market as market_mod
 from . import markets as markets_mod
-from . import valuation as valuation_mod
 from . import profile as profile_mod
 from .alerts import EventLog, desktop_notify, diff_runs
-from .engine import MOB_KINDS, Engine
+from .engine import MOB_KINDS, Engine, box_contents
 from .history import KEEP_DAYS, History, fetch_seed
 from .paths import DATA, ROOT, WEB, GamePaths, find_wow_dir
 from .pricing import ah_sell, fmt_money, proceeds
@@ -419,6 +418,10 @@ class App:
                                   'zone_skill': o.detail.get('zone_skill'), 'flags': o.flags, 'pools': f['pools']})
         fished_in.sort(key=lambda x: ('classic_unconfirmed' in x['flags'], -x['share']))     # Forever data first
         q = ah_sell(w.prices.get(iid), self.effective_settings()[0].get('sale_price_basis', 'realm'))
+        v = eng.valuer(r.get('best_use') or {}).value(iid)
+        value = {'value': v.value, 'channel': v.channel, 'how': v.how, 'flags': list(v.flags), 'channels': v.channels,
+                 'contents': v.contents, 'contents_source': v.contents_source, 'coins': v.coins,
+                 'lock_skill': v.lock_skill, 'quests': v.quests, 'openable': bool(it and it.openable)}
         return {
             'id': iid, 'name': it.name if it else self.name(iid), 'quality': it.quality if it else 1,
             'category': it.category if it else '', 'item_level': it.item_level if it else None,
@@ -430,7 +433,7 @@ class App:
             'vendor_price': (eng.vendor_price(iid) or (None,))[0], 'drops': drops, 'objects': objects,
             'fished_in': fished_in[:25],
             'made_by': made_by, 'used_in': used_in, 'best_use': r.get('best_use', {}).get(iid),
-            'disenchant': eng.disenchant(iid),
+            'disenchant': eng.disenchant(iid), 'value': value,
             'opportunities': [self.opp_view(o) for o in r['opportunities'] if o.item_id == iid],
             'tip': self.tips.get(str(iid)),
         }
@@ -650,8 +653,7 @@ class App:
         made_by: dict[int, list] = {}
         for r in gd.recipes:
             made_by.setdefault(r.product_id, []).append(r.profession)
-        contents = valuation_mod.merge_contents(getattr(w, 'forever_containers', None), (w.profile or {}).get('containers'))
-        inside = {cid for c in contents.values() for cid in c['qty']}
+        inside = {cid for c in box_contents(w).values() for cid in c["per_open"]}
         rows_for: dict[int, list] = {}
         for o in (self.result or {}).get('opportunities', []):
             if o.kind in markets_mod.KIND_TEXT:
@@ -821,6 +823,10 @@ class App:
                                + (f"Wowhead Forever, disenchanted {d['times']:,} times" if d.get('forever')
                                   else 'TSM estimate' if d.get('source_kind') == 'tsm' else 'Classic table, estimate')
                                + ('' if d['can'] else f", needs Enchanting {d['skill']}") + ')')
+                if v.coins:
+                    action += f'; coins inside not counted (WoW Classic: {fmt_money(v.coins[0])}-{fmt_money(v.coins[1])})'
+                if v.quests and not v.value:
+                    action = 'Quest item, worth nothing sold: ' + '; '.join(quest_text(x) for x in v.quests[:2])
                 worth = valuer.worth_for(iid, n)      # a capped craft: crafted worth only for what a day takes
                 total += worth
                 rows.append({'item_id': iid, 'name': it.name, 'quality': it.quality, 'count': n, 'action': action,
@@ -876,6 +882,19 @@ class App:
         if set(clean) - PAGE_ONLY_SETTINGS:     # the page's own settings change nothing the engine works out
             self._settings_dirty.set()
         return new
+
+
+def quest_text(x: dict) -> str:
+    """One quest an item is for, in a line: what it asks, what it pays (WoW Classic rewards, once)."""
+    pays = [fmt_money(x['money'])] if x['money'] else []
+    if x['max_level_money']:
+        pays.append(f"{fmt_money(x['max_level_money'])} more at level 60")
+    pays += [f"{i['count']}x {i['name']}" if i['count'] > 1 else i['name'] for i in x['items']]
+    if x['choice']:
+        pays.append('one of ' + ', '.join(i['name'] for i in x['choice']))
+    asks = 'starts it' if x['starts'] and not x['needs'] else f"needs {x['needs']}"
+    return (f"{x['name']} ({asks}) pays {', '.join(pays) or 'no gold or items'}"
+            f"{', can be repeated' if x['repeatable'] else ', once'} (WoW Classic rewards)")
 
 
 def make_handler(app: App):

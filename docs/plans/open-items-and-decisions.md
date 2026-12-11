@@ -93,8 +93,14 @@ Wowhead pace from 2026-11-15 (C3): one page every 2 minutes, at most 20 a sessio
       (a labelled estimate); recipe learning costs (a payback line, and Top picks rank a recipe you don't know by its
       first week after its price). Was: not counted in profits. (2026-12-10 evening: measured in game, 38 items,
       5/20/60% of the vendor price for 2/8/24 h, the deposit back on all 30 sale mails; profits count it now.)
-- [ ] B4. Not valued yet: coins inside containers, quest-item
-      rewards, lockboxes beyond their contents.
+- [x] B4. (done 2026-12-11; the user: "Build B4 first", then "Classic amounts, shown only" and "Keep, labelled, read
+      pages") Box contents: Wowhead Forever first, per item (the box's own page, items' "Contained in" rows: 58 boxes
+      had counts the app never used), your own openings only for items no Wowhead Forever count has, labelled; coins
+      inside a box (WoW Classic, 19 boxes, a few silver) and the quests an item is for (WoW Classic rewards, once per
+      character, only quests in Forever's list) shown in the item's details, never counted; locked boxes show the
+      Lockpicking skill from the game's Lock table (Heavy Junkbox 250, Thorium Lockbox 225). The box pages go first in
+      the next reading session (`docs/plans/material-coverage.md`). Was: not valued yet: coins inside containers,
+      quest-item rewards, lockboxes beyond their contents.
 - [ ] B5. (2026-11-20: checked the saved file again: still no fishing logged, so nothing to check yet.) Pool
       catches: the addon records which pool a catch came from by itself (no fishing logged yet on
       2026-11-15). After the user next fishes, check the saved file has `pools` entries (moved from D3).

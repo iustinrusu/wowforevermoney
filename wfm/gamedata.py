@@ -15,7 +15,8 @@ TABLES = ['ItemSparse', 'Item', 'SkillLine', 'SkillLineAbility', 'SpellEffect', 
           'AreaTable', 'SpellCooldowns', 'SpellCategories', 'SpellCategory', 'UiMap', 'UiMapAssignment',
           'ItemEffect', 'ItemXItemEffect',      # what an item does when used (the Salt Shaker), and its cooldown
           'SpellTotems', 'TotemCategory',       # tools a recipe needs (Philosopher's Stone, Blacksmith Hammer)
-          'Map', 'LFGDungeons']                 # which maps are dungeons: Forever's own new dungeons (is_instance)
+          'Map', 'LFGDungeons',                 # which maps are dungeons: Forever's own new dungeons (is_instance)
+          'Lock']                               # what a lock needs: the Lockpicking skill a lockbox asks for
 USER_AGENT = 'WoWForeverMoney/0.1 (personal gold tool)'
 CREATE_ITEM = '24'
 ITEM_FLAG_HAS_LOOT = 0x4   # ItemSparse Flags_0: the item can be opened (has its own loot)
@@ -107,6 +108,7 @@ class Item:
     partial: bool = False      # not in the client's ItemSparse; filled from Wowhead tooltip / Questie
     openable: bool = False     # right-click to open (trunks, clams, lockboxes): worth its contents
     locked: bool = False       # needs Lockpicking (or a key) to open
+    lock_id: int = 0           # its lock (Lock table): GameData.lock_skill says the Lockpicking skill it needs
     source: str = 'client'     # client (game tables) | server / server-new (hotfix cache: update / item only it has) | wowhead | questie | in-game
     checked: dict | None = None   # once verified in game: {'against': previous source, 'differs': [fields]}
     untrusted: tuple = ()      # fields of this item's source that in-game checks show are often wrong
@@ -164,6 +166,7 @@ class GameData:
     # dungeons, raids and battlegrounds from Forever's own tables (instance_tables): empty = WoW Classic's lists alone
     instance_maps: set = field(default_factory=set)
     instance_areas: set = field(default_factory=set)
+    lock_skill: dict = field(default_factory=dict)    # lock id -> the Lockpicking skill it needs (lock_skills)
 
 
 def load(build: str) -> GameData:
@@ -186,6 +189,7 @@ def load(build: str) -> GameData:
             sell_price=_int(r.get('SellPrice')), buy_price=round(_int(r.get('BuyPrice')) / stack_count),
             stack=_int(r.get('Stackable'), 1), class_id=cls, subclass_id=sub, bonding=_int(r.get('Bonding')),
             openable=bool(_int(r.get('Flags_0')) & ITEM_FLAG_HAS_LOOT), locked=_int(r.get('LockID')) > 0,
+            lock_id=_int(r.get('LockID')),
             req_skill=_int(r.get('RequiredSkill')), req_skill_rank=_int(r.get('RequiredSkillRank')),
             totem_category=_int(r.get('TotemCategoryID')))
 
@@ -201,6 +205,7 @@ def load(build: str) -> GameData:
         gd.zone_parent[aid] = _int(r.get('ParentAreaID'))
         gd.zone_continent[aid] = _int(r.get('ContinentID'))
     gd.instance_maps, gd.instance_areas = instance_tables(folder)
+    gd.lock_skill = lock_skills(folder)
 
     names = {_int(r['ID']): r.get('Name_lang', '') for r in _rows(folder, 'SpellName')}
     creates: dict[int, tuple[int, float]] = {}
@@ -410,6 +415,24 @@ def instance_tables(folder: Path) -> tuple[set[int], set[int]]:
     return found, areas
 
 
+LOCKPICKING = 1          # LockType 1: Lockpicking (a rogue's Pick Lock)
+
+
+def lock_skills(folder: Path) -> dict[int, int]:
+    """lock id -> the Lockpicking skill it needs, from Forever's own Lock table: a slot of type 2 (a kind of lock)
+    with index 1 (Lockpicking) holds the skill (checklist B4, 2026-12-11: Heavy Junkbox 250, Thorium Lockbox 225,
+    Battered Junkbox 1). A slot of type 1 is a key item. {} without the table (an older cache)."""
+    if not (folder / 'Lock.csv').exists():
+        return {}
+    out = {}
+    for r in _rows(folder, 'Lock'):
+        for k in range(8):
+            if _int(r.get(f'Type_{k}')) == 2 and _int(r.get(f'_Index_{k}')) == LOCKPICKING:
+                out[_int(r['ID'])] = _int(r.get(f'Skill_{k}'))
+                break
+    return out
+
+
 def is_instance(gd: GameData, zone_id: int) -> bool:
     """A dungeon, raid or battleground: an area on an instance map (instance_tables: WoW Classic's and the dungeons
     Forever's own dungeon finder lists), or an instance's own area the AreaTable puts on a continent (Blackrock Spire
@@ -493,6 +516,7 @@ def apply_hotfixes(gd: GameData, rows: dict[int, dict]) -> dict:
             stack=_int(r.get('Stackable'), 1), class_id=cls, subclass_id=sub, bonding=_int(r.get('Bonding')),
             openable=bool(_int(r.get('Flags_0')) & ITEM_FLAG_HAS_LOOT),
             locked=(_int(r['LockID']) > 0) if 'LockID' in r else bool(old and old.locked),
+            lock_id=_int(r['LockID']) if 'LockID' in r else (old.lock_id if old else 0),
             # graded separately by in-game checks: new items' sell prices proved unreliable, updates' didn't
             source='server' if (old and not old.partial) else 'server-new')
         if not item.name:

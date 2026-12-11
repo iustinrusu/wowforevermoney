@@ -348,7 +348,11 @@ def _sources(data: dict, item_tabs: tuple[str, ...] | None, kind: str, own_secti
                     _add(out, r['id'], int(iid), r, r, page.get('read', ''))
     for sid, page in ((data or {}).get(own_section) or {}).items():
         sid = int(sid)
-        tabs = [t for tid, t in (page.get('tabs') or {}).items() if tid in own_tabs and t.get('kind') == 'item']
+        # only tabs with Forever rows: a page whose tab holds only Classic Era rows (or rows from too few loots) says
+        # nothing about Forever, so what item pages say about the source stands (2026-12-11: Cyclone Warrior's and
+        # three other mobs' own pages had no Forever drops, and their item-page drops were thrown away with them)
+        tabs = [t for tid, t in (page.get('tabs') or {}).items() if tid in own_tabs and t.get('kind') == 'item'
+                and any(r['outof'] > 0 for r in t.get('rows') or [])]
         if not tabs:
             continue
         old = out.pop(sid, {})
@@ -370,6 +374,14 @@ def mob_drops(data: dict) -> dict[int, dict]:
     """npc id -> {name, levels, zones, looted, items: {item id: expected quantity per kill}, complete}. From item pages'
     "Dropped by" tabs (only the items read: a floor) or the mob's own page (complete: every drop it has)."""
     return _sources(data, ('dropped-by',), 'npc', 'npcs', ('drops',))
+
+
+def box_contents(data: dict) -> dict[int, dict]:
+    """box id -> what one opening gives in Forever, in mob_drops' shape: from items' pages ("Contained in" rows about
+    the box: only the items read, a floor) or the box's own page (its Contains tab: complete, every item it gave), each
+    item's rate from the page with more openings (checklist B4, 2026-12-11: 58 boxes, junkboxes and lockboxes among
+    them, had Forever counts on item pages the app never used)."""
+    return _sources(data, ('contained-in-item',), 'item', 'items', ('contains',))
 
 
 def object_yields(data: dict) -> dict[int, dict]:

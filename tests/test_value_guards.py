@@ -24,7 +24,7 @@ def crate_engine(crate_price=100, meat_price=100):
     w.gamedata.items[CRATE] = crate
     e = Engine(w, dict(SETTINGS))
     # one crate holds 5 Raw Meat: 5 x 95 after the AH cut = 475 a crate
-    v = valuation.Valuer(e, {}, {CRATE: {'qty': {MAT_AH: 5}, 'opened': 1, 'sources': ['test']}})
+    v = valuation.Valuer(e, {}, valuation.merge_contents({str(CRATE): {'opened': 1, 'items': [[MAT_AH, 1, 5, 5]]}}, None))
     return e, v
 
 

@@ -40,13 +40,16 @@ WOWHEAD = {
 
 
 class ContentsTests(unittest.TestCase):
-    def test_merge_wowhead_and_your_own_opens(self):
+    def test_a_box_read_whole_on_wowhead_leaves_your_opens_out(self):
+        """Wowhead Forever first (the user, 2026-12-11): the trunk's whole contents are read, so your 2 openings (5
+        Mageweave, a Linen Bag) aren't used at all; 40 of 100 openings gave 1-3 (2 on average): 0.8 an opening."""
         c = merge_contents(WOWHEAD, {TRUNK: {'opened': 2, 'items': {MAGEWEAVE: 5, 14048: 1}}})[TRUNK]
-        self.assertEqual(c['opened'], 102)
-        self.assertEqual(c['qty'][MAGEWEAVE], 40 * 2 + 5)      # 40 times x average stack 2, plus your 5
-        self.assertEqual(c['qty'][LEATHER], 30 * 3)
-        self.assertEqual(c['qty'][14048], 1)
-        self.assertEqual(len(c['sources']), 2)
+        self.assertEqual((c['opened'], c['own_opened'], c['complete']), (100, 2, True))
+        self.assertAlmostEqual(c['per_open'][MAGEWEAVE], 0.8)
+        self.assertAlmostEqual(c['per_open'][LEATHER], 30 * 3 / 100)
+        self.assertNotIn(14048, c['per_open'])
+        self.assertEqual(c['own_items'], set())
+        self.assertEqual(len(c['sources']), 1)
 
 
 class ValuerTests(unittest.TestCase):

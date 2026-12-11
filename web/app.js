@@ -111,7 +111,9 @@ const FLAGS = {
   pools_extra: ['', 'pool loot extra', 'Pool loot (trunks, Stranglekelp, Rumsey Rum) is not in this gold/hour, because pools have to be found first. Open the row to see what pools add, or count them in Settings.'],
   contents_unknown: ['warn', 'contents unknown', 'Can be opened, but what it contains in Forever is unknown: valued as a floor. Open one with ForeverMoneyBridge enabled, or read its Wowhead Forever page'],
   open_it: ['good', 'open it', 'Worth more opened than sold (expected value of its Forever contents at current prices)'],
-  locked: ['', 'locked', 'Needs Lockpicking or a key to open'],
+  locked: ['', 'locked', 'Needs Lockpicking (a rogue) or a key to open; its details say what skill the game\'s Lock table asks for'],
+  contents_partial: ['warn', 'only some contents counted', 'Its own Wowhead Forever page is not read yet: only the items whose own pages list this box (their "Contained in" counts) are counted, so an opening is worth at least this'],
+  contents_own: ['warn', 'from your openings', 'Some of what it gives comes from the few you opened yourself (ForeverMoneyBridge), because no Wowhead Forever count has those items yet: a small sample. Reading its Wowhead Forever page replaces them'],
   no_value: ['bad', 'no known value', 'No AH price, vendor price, recipe or contents known'],
   short_history: ['', 'short history', 'Under a day of our own price snapshots: the trend is first vs latest scan and can swing a lot'],
   slow_sale_rate: ['warn', 'slow to sell', 'Under 10% of listings sell (TSM region sale rate): you may wait a long time to sell'],
@@ -1670,6 +1672,33 @@ const dePill = (de) => de.forever
     ? `<span class="pill" title="${esc(de.source)}: an estimate, nearly the same as WoW Classic's table, not counted Forever results">TSM estimate</span>`
     : `<span class="pill" title="${esc(de.source || 'WoW Classic table (ForeverRecipes), an estimate')}">Classic table</span>`;
 const deWho = (de) => `<div class="hint">Needs Enchanting ${de.skill} (estimated, WoW Classic rule). ${de.enchanter ? `${esc(de.enchanter)} has ${de.enchanter_skill}${de.can ? ': can do it now (mail it there).' : '.'}` : 'None of your characters has Enchanting.'} ${de.forever ? `The results are WoW: Forever counts: ${esc(de.source)}.` : de.source_kind === 'tsm' ? 'The results and chances are TSM\'s disenchant table (its Forever section): an estimate, nearly the same as WoW Classic\'s, not counted Forever results.' : 'The results and chances are WoW Classic reference data (ForeverRecipes calls them provisional estimates), not Forever data.'}</div>`;
+// The item's details: what opening it gives (checklist B4), from where, its coins and lock; the quests it is for.
+function openBlock(v) {
+  if (!v || !v.openable) return '';
+  const rows = (v.contents || []).map((c) => `<tr class="row" data-item="${c.item_id}"><td>${itemLink(c.item_id, c.name)}</td><td class="num">${num(c.per_open, 3)}</td><td class="num">${money(c.value)}</td><td>${c.source === 'your openings' ? `<span class="flag warn" title="From the ${num(c.opened, 0)} you opened yourself (ForeverMoneyBridge): no Wowhead Forever count has this item yet, so it is a small sample">your ${num(c.opened, 0)} opening${c.opened === 1 ? '' : 's'}</span>` : `<span class="pill" title="Wowhead Forever: how many of the box's openings gave it, of ${num(c.opened, 0)} counted">Wowhead Forever, ${num(c.opened, 0)} opened</span>`}</td></tr>`).join('');
+  const open = (v.channels || {}).open;
+  const coins = v.coins ? `<div>Coins inside</div><div>${money(v.coins[0])} to ${money(v.coins[1])} <span class="pill" title="Wowhead Forever doesn't list the coins inside a box, so this is WoW Classic's range (its database, cMaNGOS): shown, not added to the value">WoW Classic, not counted</span></div>` : '';
+  const lock = (v.flags || []).includes('locked') ? `<div>Locked</div><div>${v.lock_skill != null ? `needs Lockpicking ${num(v.lock_skill, 0)}` : 'needs Lockpicking or a key'} <span class="pill" title="The skill its lock asks for, from the game's own Lock table: a rogue picks it (Pick Lock), or a key opens it">the game's Lock table</span></div>` : '';
+  const unknown = (v.flags || []).includes('contents_unknown');
+  return `<h3>Open it <small>what one opening gives in Forever, at what each is worth to you</small></h3><div class="kv">
+      <div>Worth opened</div><div>${open !== undefined ? `${money(open)} an opening${v.channel === 'open' ? ' <span class="pill">its best use</span>' : ''}` : (unknown ? 'not known: what it contains in Forever is not read yet' : '–')}</div>
+      ${v.contents_source ? `<div>Counts from</div><div>${esc(v.contents_source)} ${flagHtml((v.flags || []).filter((f) => ['contents_partial', 'contents_own'].includes(f)))}</div>` : ''}
+      ${coins}${lock}</div>
+    ${rows ? `<table><thead><tr><th>Item</th><th class="num" title="How many an opening gives on average: how often it came out x its average stack">Per opening</th><th class="num" title="What one is worth to you: the AH after the cut, a vendor, or a recipe">Worth each</th><th title="Where the count comes from: Wowhead Forever first; your own openings only for items no Wowhead Forever count has">From</th></tr></thead><tbody>${rows}</tbody></table>` : ''}`;
+}
+function questBlock(v) {
+  const qs = (v && v.quests) || [];
+  if (!qs.length) return '';
+  const items = (list) => list.map((i) => `${i.count > 1 ? i.count + 'x ' : ''}${itemLink(i.item_id, i.name)} <span title="What it is worth to you today">${money(i.value)}</span>`).join(', ');
+  const rows = qs.map((q) => `<tr><td><a href="https://www.wowhead.com/forever/quest=${q.quest}" target="_blank" rel="noopener">${esc(q.name)}</a></td>
+      <td>${q.starts && !q.needs ? 'starts it' : `needs ${num(q.needs, 0)}`}</td>
+      <td>${[q.money ? money(q.money) : '', q.max_level_money ? `${money(q.max_level_money)} more at level 60` : ''].filter(Boolean).join(', ') || '–'}</td>
+      <td>${q.items.length ? items(q.items) : ''}${q.choice.length ? `${q.items.length ? '; ' : ''}one of: ${items(q.choice)}` : ''}${!q.items.length && !q.choice.length ? '–' : ''}</td>
+      <td>${q.repeatable ? '<span class="pill" title="WoW Classic marks this quest as one you can do again">can be repeated</span>' : '<span class="pill" title="A quest pays once per character">once</span>'}</td></tr>`).join('');
+  return `<h3>Quests it is for <small>what each pays, once per character: shown, never added to its value</small></h3>
+    <div class="tablewrap"><table><thead><tr><th title="The quest, in Forever's own quest list (QuestieDB); opens on Wowhead">Quest</th><th title="How many of this item the quest asks for, or whether this item starts it">Asks</th><th title="Gold the quest pays, and the gold paid on top at level 60 (instead of experience): WoW Classic's figures">Gold</th><th title="Reward items (and a choice of one), each at what it is worth to you today">Items</th><th title="Whether the quest can be done again">How often</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="note">The rewards are WoW Classic's (its database, cMaNGOS): Wowhead pages the app reads don't list them, and Forever may pay differently. A quest pays once per character, so its reward is never counted as what the item is worth, in your bags or per kill.</p>`;
+}
 async function openItem(id, opp) {
   openDrawer('<div class="empty">Loading…</div>');
   const it = await api('/api/item?id=' + id);
@@ -1695,7 +1724,7 @@ async function openItem(id, opp) {
       ${it.best_use ? `<div>Best crafting use</div><div>${money(it.best_use.value)} each via ${esc(it.best_use.profession)}: ${esc(it.best_use.recipe)}${it.best_use.doable ? '' : ' <span class="pill">(you can\'t yet)</span>'}${it.best_use.capped ? `<div class="hint" style="margin:2px 0 0">That is what buying one costs on your realm's AH. The craft would make ${money(it.best_use.margin)} from each, but one you have only saves you buying one, so that profit is on the craft's own row (Crafting tab).</div>` : ''}</div>` : ''}
       <div>Required level · item level</div><div>${it.req_level ?? '–'} · ${it.item_level ?? '–'}</div>
       ${it.disenchant ? `<div>Disenchant it ${dePill(it.disenchant)}</div><div>about ${money(it.disenchant.value)} each: ${deMats(it.disenchant)}${deWho(it.disenchant)}</div>` : ''}
-    </div>${spark(it.history)}`;
+    </div>${spark(it.history)}${openBlock(it.value)}${questBlock(it.value)}`;
   if (it.opportunities.length && !opp) html += `<h3>Ways to make money with it</h3>${oppTable(it.opportunities, {cols: ['title', 'profit_unit', 'roi', 'daily', 'flags'], export: false})}`;
   if (it.vendors.length) html += `<h3>Sold by <small>your faction</small></h3><table><tbody>${it.vendors.slice(0, 15).map((v) => `<tr><td>${npcLink(v.npc, v.name)}</td><td>${esc(v.zone)}</td><td>${v.coords ? v.coords.map((c) => (+c).toFixed(1)).join(', ') : ''}</td><td>${v.stock ? 'limited: ' + v.stock : ''}</td></tr>`).join('')}</tbody></table>`;
   if ((it.fished_in || []).length) html += `<h3>Where to catch it <small>share per catch; Classic rows are unconfirmed in Forever</small></h3><table><tbody>${it.fished_in.map((f) => `<tr><td>${esc(f.title)}</td><td class="num">${pct(f.share)}</td><td>${f.count ? `<span class="pill">you caught ${f.count}</span>` : ''}${flagHtml(f.flags.filter((x) => ['classic_unconfirmed', 'wowhead_forever', 'forever_only', 'seasonal', 'forever_change'].includes(x)))}</td><td class="pill">zone skill ${f.zone_skill ?? '?'}</td></tr>`).join('')}</tbody></table>`;

@@ -179,6 +179,14 @@ class Opportunity:
         return asdict(self)
 
 
+def box_contents(w) -> dict[int, dict]:
+    """What each box gives an opening (valuation.merge_contents): Wowhead Forever first (the containers file, the box's
+    own page, items' "Contained in" rows), your own openings only for what no Wowhead Forever count has."""
+    return valuation.merge_contents(getattr(w, 'forever_containers', None),
+                                    (getattr(w, 'profile', None) or {}).get('containers'),
+                                    wowhead_items.box_contents(getattr(w, 'forever_pages', None) or {}))
+
+
 class Engine:
     def __init__(self, world, settings: dict):
         self.w = world
@@ -1975,9 +1983,7 @@ class Engine:
     def valuer(self, best_use: dict[int, dict] | None = None) -> valuation.Valuer:
         """Item values through every channel (AH, vendor, crafting, opening it), built once per run."""
         if self._valuer is None or (best_use is not None and self._valuer.best_use is not best_use):
-            contents = valuation.merge_contents(getattr(self.w, 'forever_containers', None),
-                                                (getattr(self.w, 'profile', None) or {}).get('containers'))
-            self._valuer = valuation.Valuer(self, best_use if best_use is not None else {}, contents)
+            self._valuer = valuation.Valuer(self, best_use if best_use is not None else {}, box_contents(self.w))
         return self._valuer
 
     def fishing_bonus(self) -> tuple[int, str]:
@@ -2264,7 +2270,7 @@ class Engine:
                     'dungeon': bool(spot and spot.dungeon)})
 
     # ---------- undervaluation watch ----------
-    WATCH_ORDER = {'contents_unknown': 0, 'no_value': 1, 'open_it': 2, 'ah_price_doubtful': 3}
+    WATCH_ORDER = {'contents_unknown': 0, 'contents_own': 1, 'no_value': 2, 'open_it': 3, 'ah_price_doubtful': 4}
 
     def undervaluation_watch(self) -> list[dict]:
         """Items you loot, carry or catch whose value may be wrong: openable with unknown contents, no way to turn
@@ -2293,8 +2299,9 @@ class Engine:
             val = v.value(iid)
             issue = next((f for f in self.WATCH_ORDER if f in val.flags), None)
             it = self.gd.items.get(iid)
-            if issue == 'no_value' and it and (it.class_id == 12 or it.bonding == 1):
+            if issue == 'no_value' and it and (it.class_id == 12 or it.bonding == 1 or val.quests):
                 continue      # quest items and soulbound items with no vendor price really are worth 0 in gold
+                              # (a quest's reward, paid once, is in the item's details: checklist B4)
             if issue:
                 out.append({'item_id': iid, 'name': self.name(iid), 'issue': issue, 'value': val.value, 'how': val.how,
                             'channels': val.channels, 'where': sorted(where), 'contents_source': val.contents_source})

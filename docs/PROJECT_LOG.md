@@ -24,6 +24,29 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-11 What boxes give, their coins, quest rewards and locks (checklist B4; the user: "Build B4 first").**
+  (1) Box contents, Wowhead Forever first, item by item (the user chose "Keep, labelled, read pages"): each item a box
+  gives takes the Wowhead Forever count with the most openings behind it, from the box's own page (its Contains tab,
+  read whole), the items' own pages ("Contained in" rows about the box: only the items read, so a floor, flag
+  `contents_partial`) or the containers file of 2026-11-13; your own openings (ForeverMoneyBridge) count only for items
+  no Wowhead Forever count has (flag `contents_own`, "your N openings (a small sample)") and not at all once the box's
+  own page is read. Why: since 2026-11-13 a box's value pooled your openings with Wowhead's, which the 2026-11-14 rule
+  (your own logs are never loot tables) never revisited; the Heavy Junkbox's value rested on your openings alone, and
+  items' pages already held Forever counts for 58 boxes that went unused. Item by item rather than box by box, so a box
+  Wowhead knows only partly keeps the items only you have seen. The box pages go first in the next reading session.
+  (2) Coins inside a box (the user chose "Classic amounts, shown only"): Wowhead lists none, so WoW Classic's range
+  (cMaNGOS item_template, 19 boxes: Heavy Junkbox 3-6s, trunks 1-2s, Fat Sack of Coins 1g 25s) is shown in the item's
+  details, labelled, never added. (3) Quests an item is for, shown and never counted (Claude's call, as disenchanting):
+  a quest pays once per character, so counting its reward per item or per kill would inflate farms and bags; only
+  quests Forever's own quest list (QuestieDB) has, with WoW Classic's rewards (gold, the gold paid on top at level 60,
+  items and a choice of items, each at today's worth), how many of the item it asks for, whether it repeats.
+  `wfm/classicrewards.py`. Bound quest items with such a quest leave the "no known value" watch. (4) Locked boxes show
+  the Lockpicking skill their lock needs, from Forever's own Lock table (`gamedata.lock_skills`). Shown: the item's
+  details ("Open it": worth, where each count comes from, coins, lock; "Quests it is for"), My bags' action text, Data
+  health's watch. (5) Fixed on the way: a mob's (or box's) own page with no Forever rows, all Classic Era, used to throw
+  away what items' pages say about it; now those stand (Cyclone Warrior and Whirling Invader are back as mob rows, from
+  small samples; Shadowmage's and Living Storm's own pages are the same case, but no item page lists them).
+
 - **2026-12-11 Dungeons view and raids: skipped (the user: "I think we can skip raids", then "actually let's skip
   dungeons too", "Nothing more: just the bug fix").** To-do C4 and checklist C1 are closed. The research and the
   model (a run's loot at your share, run time guessed per dungeon and editable, bind-on-pickup gear at its vendor price
@@ -1069,6 +1092,14 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-11 (checklist B4) Forever's Lock table (wago.tools, build 1.60.1.71346): a slot of type 2 with index 1 is
+  Lockpicking and holds the skill: Battered Junkbox 1, Worn 70, Sturdy 175, Heavy 250; Steel Lockbox 175, Reinforced
+  Steel, Mithril, Thorium and Eternium Lockboxes 225. Items' Wowhead Forever pages carry "Contained in" rows (count of
+  openings that gave the item, out of the box's openings) for 58 boxes: Thorium Lockbox up to 1,526 openings, Heavy
+  Junkbox 1,165 (Major Healing Potion 99). WoW Classic's database has coins for 19 boxes only. The user has opened 28
+  Heavy Junkboxes (ForeverMoneyBridge). Deadwind Warlock's page (npc 7372, read 2026-11-20, the user's question): 193
+  drop rows, 174 marked Classic Era, so 19 Forever rows from 160 kills count; its pickpocketing tab was all Classic.
+
 - 2026-12-11 (Dungeons view research) Forever's client tables (wago.tools, build 1.60.1.71346) say which maps are
   instances (`Map.InstanceType`: 1 dungeon, 2 raid, 3 battleground), each one's player cap and reset (`MapDifficulty`:
   Molten Core, Blackwing Lair, Ahn'Qiraj 40 and Naxxramas weekly, code 2; Onyxia code 4, Zul'Gurub and Ruins of
@@ -1508,6 +1539,21 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-11** (fifth part) Checklist B4 (decision above): `wfm/classicrewards.py` (cache
+  data/classicdb/rewards.json, 557 KB, built from the dump the app already has in 2.7 s), `valuation.merge_contents`
+  (per item, Wowhead Forever first), `Value.coins`, `lock_skill`, `quests`, `Valuer.quests`, `wowhead_items.box_contents`,
+  `_sources` keeps item-page rows when an own page has no Forever rows, `gamedata.lock_skills` + `Item.lock_id` + `Lock`
+  in TABLES, `engine.box_contents`, the watch's `contents_own`, `/api/item` returns the item's value, My bags' action
+  text (coins, quest items), the item drawer's "Open it" and "Quests it is for" (`openBlock`, `questBlock`), flags
+  `contents_partial`, `contents_own`; Data health's watch text. On the real data: Undermine Satchel 14g 19s -> 19g 31s,
+  Thorium Lockbox 1g 21s -> 1g 96s, Heavy Junkbox 9s -> 12s, Small Brown-wrapped Package 2g 32s -> 43s (Wowhead's
+  bigger sample over your one opening), Ysida's Satchel and about 20 other boxes from unknown to a floor; Whirling
+  Invader 40g 40s and Cyclone Warrior 19g 93s an hour back (small samples, out of Top picks); Top picks and the plan
+  unchanged; the watch 71 -> 66 (5 quest items out, 8 boxes listed as partly your openings). Tests: 13 new
+  (`tests/test_boxes_quests.py`), two updated; 658 pass. Checked in the browser (Heavy Junkbox and Warosh's Mojo
+  drawers, wide and 375 px, My bags' text). Downloaded: `Lock.csv` (23,504 bytes, wago.tools) into the game data cache.
+  Also answered: why Deadwind Warlock's loot looks incomplete (Verified facts); its re-read is on session 16's list.
 
 - **2026-12-11** (fourth part) Dungeons view (to-do C4): researched, then skipped by the user (decision above); the
   instance check fixed on the way (decision above): `gamedata.instance_tables`, `missing_tables`, `is_instance`

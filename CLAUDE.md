@@ -130,6 +130,7 @@ doesn't kill the python process on this machine, so stop it by PID.
 | `wfm/audit.py` | cross-source accuracy checks (shown on the Data health tab) |
 | `wfm/anomalies.py` | price checks every run: second opinion at typical prices, crafted worth, TSM data monitor; `python -m wfm.anomalies` |
 | `wfm/coverage.py` | which traded materials/items lack Forever source data; the Wowhead reading queue (items and mobs by gold you can't see yet, high levels first) |
+| `wfm/classicrewards.py` | WoW Classic box coins and quest rewards (cMaNGOS dump, cached): shown in an item's details, never counted (checklist B4) |
 | `wfm/classicmobs.py` | WoW Classic mob loot from the cMaNGOS dump, cached: only picks the reading queue's order, never a value |
 | `wfm/app.py` | HTTP server, JSON API, SSE live updates, watcher loop |
 | `tools/wowhead_reader.js` | reads the one Wowhead Forever page open in the browser pane (set up as `localStorage.wfm_fn`; pages are opened by hand at the pace above) |

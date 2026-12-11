@@ -15,8 +15,12 @@ tiny vendor price, so judging by AH/vendor/crafting alone made a Mithril Bound T
 holds Mageweave, Runecloth and leather. The client's own item flags say which items can be opened, so an
 openable item without known contents is flagged (its value is only a floor) instead of silently undervalued.
 
-Contents data is Forever only: your own opened containers (ForeverMoneyBridge) plus Wowhead Forever counts
-read by hand. Values follow current prices, so they move with every TSM update.
+Contents data is Forever only, Wowhead Forever first (the user, 2026-12-11, checklist B4): per item, the Wowhead
+Forever count with the most openings behind it (the box's own page, items' "Contained in" rows, the containers file);
+your own openings (ForeverMoneyBridge) only for items no Wowhead Forever count has, labelled as a small sample, and not
+at all once the box's own page is read. Shown beside the value, never counted: the coins inside a box and the quests an
+item is for (WoW Classic's figures, classicrewards.py: Wowhead lists neither), and the Lockpicking skill a lock needs
+(the game's Lock table). Values follow current prices, so they move with every TSM update.
 
 Crafted worth holds only for as many units a day as the recipe can use (the user's decision, 2026-11-15): its
 cooldown and what the product's market takes at your share. Every unit beyond that is worth the next best channel
@@ -33,7 +37,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import gamedata
+from . import classicrewards, gamedata
 from .pricing import fmt_money, usual_sale
 
 INF = float('inf')
@@ -57,6 +61,9 @@ class Value:
     beyond: int = 0                      # craft channel: what each unit beyond the cap is worth (next best channel)
     cap_by: str = ''                     # 'cooldown' or 'market': what sets the cap
     disenchant: dict | None = None       # Engine.disenchant (Forever counts, else an estimate table): shown, never chosen
+    coins: tuple | None = None           # a box's coins, (min, max) copper, WoW Classic: shown, never counted
+    lock_skill: int | None = None        # the Lockpicking skill its lock needs (the game's Lock table)
+    quests: list = field(default_factory=list)   # quests it is for, WoW Classic rewards (once): shown, never counted
 
 
 def capped_total(crafted: float, cap: float | None, beyond: float, qty: float) -> float:
@@ -78,32 +85,69 @@ def per_day_text(n: float) -> str:
     return f'{n:.0f} a day' if n >= 10 else f'{n:.1f} a day'.replace('.0 a day', ' a day')
 
 
-def merge_contents(wowhead: dict | None, own: dict | None) -> dict[int, dict]:
-    """item id -> {'opened': n, 'qty': {content id: total quantity seen}, 'sources': [...]}
+def merge_contents(wowhead: dict | None, own: dict | None, pages: dict | None = None) -> dict[int, dict]:
+    """box id -> {'per_open': {item: average quantity an opening}, 'counts': {item: (times, openings)}, 'from': {item:
+    'wowhead' | 'own'}, 'opened': the biggest sample behind it, 'complete': its whole contents read on Wowhead Forever,
+    'own_items': items from your openings, 'own_opened': your openings, 'sources': [...]}
 
-    wowhead: {"21228": {"opened": 608, "items": [[id, times, min, max], ...], "checked": ...}} (times x average stack)
-    own:     ForeverMoneyBridge {21228: {"opened": 3, "items": {id: quantity}}}
+    Wowhead Forever first (the user, 2026-12-11): per item, the Wowhead Forever count with the most openings behind it.
+    wowhead: the containers file (a box's Contains tab, read 2026-11-13: complete)
+             {"21228": {"opened": 608, "items": [[id, times, min, max], ...], "checked": ...}}
+    pages:   wowhead_items.box_contents: items' "Contained in" rows (only the items read) or the box's own page
+    own:     ForeverMoneyBridge {21228: {"opened": 3, "items": {id: quantity}}}: only for items no Wowhead Forever count
+             has, and not once the box's whole contents are read (a small sample: the Heavy Junkbox's 9s rested on 3)
     """
     out: dict[int, dict] = {}
+
+    def box(iid):
+        return out.setdefault(int(iid), {'per_open': {}, 'counts': {}, 'from': {}, 'opened': 0, 'complete': False,
+                                         'own_items': set(), 'own_opened': 0, 'sources': []})
+
+    def put(o, cid, per_open, times, opened):
+        old = o['counts'].get(cid)
+        if old is None or opened > old[1]:
+            o['per_open'][cid], o['counts'][cid], o['from'][cid] = per_open, (times, opened), 'wowhead'
+        o['opened'] = max(o['opened'], opened)
+
     for iid, c in (wowhead or {}).items():
         opened = int(c.get('opened') or 0)
         if not opened:
             continue
-        o = out.setdefault(int(iid), {'opened': 0, 'qty': {}, 'sources': []})
-        o['opened'] += opened
+        o = box(iid)
+        o['complete'] = True
         for row in c.get('items') or []:
             cid, times, lo, hi = int(row[0]), int(row[1]), int(row[2]), int(row[3])
-            o['qty'][cid] = o['qty'].get(cid, 0) + times * (lo + hi) / 2
+            put(o, cid, times * (lo + hi) / 2 / opened, times, opened)
         o['sources'].append(f'Wowhead Forever ({opened:,} opened, {c.get("checked", "?")})')
+    for iid, s in (pages or {}).items():
+        o = box(iid)
+        for cid, per_open in (s.get('items') or {}).items():
+            times, opened = s['counts'][cid]
+            put(o, int(cid), per_open, times, opened)
+        if s.get('complete'):
+            o['complete'] = True
+            o['sources'].append(f"Wowhead Forever: its own page ({s.get('own_looted') or s['looted']:,} opened, "
+                                f"read {s.get('read') or '?'})")
+        else:
+            n = len(s.get('items') or {})
+            o['sources'].append(f"Wowhead Forever: {n} item page{'s' if n != 1 else ''} that list it "
+                                f"(read {s.get('read') or '?'})")
     for iid, c in (own or {}).items():
         opened = int((c or {}).get('opened') or 0)
         if not opened:
             continue
-        o = out.setdefault(int(iid), {'opened': 0, 'qty': {}, 'sources': []})
-        o['opened'] += opened
+        o = box(iid)
+        o['own_opened'] = opened
+        if o['complete']:
+            continue                  # its whole contents are read on Wowhead Forever: your openings aren't used
         for cid, q in ((c or {}).get('items') or {}).items():
-            o['qty'][int(cid)] = o['qty'].get(int(cid), 0) + int(q)
-        o['sources'].append(f'you ({opened} opened)')
+            cid = int(cid)
+            if cid not in o['counts']:
+                o['per_open'][cid], o['counts'][cid], o['from'][cid] = int(q) / opened, (int(q), opened), 'own'
+                o['own_items'].add(cid)
+        if not o['counts'] or o['own_items']:
+            o['opened'] = max(o['opened'], opened)
+            o['sources'].append(f"your {opened} opening{'s' if opened != 1 else ''} (a small sample)")
     return out
 
 
@@ -195,23 +239,32 @@ class Valuer:
             if_skilled = {'value': int(use['value']), 'recipe': use['recipe'], 'profession': use['profession'],
                           'skill': use.get('skill')}
             flags.append('more_with_skill')
-        contents, source = [], ''
+        contents, source, coins, lock_skill = [], '', None, None
         if item and item.openable:
             c = self.contents.get(iid)
             if c and depth < OPEN_DEPTH:
                 total = 0.0
-                for cid, qty in c['qty'].items():
-                    per_open = qty / c['opened']
+                for cid, per_open in c['per_open'].items():
                     v = self.value(cid, depth + 1).value
                     total += per_open * v
-                    contents.append({'item_id': cid, 'name': e.name(cid), 'per_open': round(per_open, 3), 'value': v})
+                    times, opened = c['counts'][cid]
+                    contents.append({'item_id': cid, 'name': e.name(cid), 'per_open': round(per_open, 3), 'value': v,
+                                     'source': 'your openings' if c['from'][cid] == 'own' else 'Wowhead Forever',
+                                     'opened': opened})
                 contents.sort(key=lambda r: -r['per_open'] * r['value'])
                 channels['open'] = int(total)
                 source = ' + '.join(c['sources'])
+                if not c['complete'] and 'wowhead' in c['from'].values():
+                    flags.append('contents_partial')    # items' pages only: what isn't read yet is missing (a floor)
+                if c['own_items']:
+                    flags.append('contents_own')        # some items from your own few openings
             elif not c:
                 flags.append('contents_unknown')
+            coins = classicrewards.coins(getattr(e.w, 'classic_rewards', None), iid) if hasattr(e, 'w') else None
             if item.locked:
                 flags.append('locked')
+                lock_skill = (getattr(e.gd, 'lock_skill', None) or {}).get(item.lock_id)
+        quests = self.quests(iid) if depth == 0 else []     # reward items are valued at depth 2: no loops
         crafted, cap, beyond, cap_by = 0, None, 0, ''
         if use and (use.get('doable_value') or 0) > 0:     # only recipes you can make now
             crafted, beyond = int(use['doable_value']), max([0] + list(channels.values()))
@@ -224,7 +277,7 @@ class Valuer:
             flags.append('disenchant_more')
         if not channels:
             return Value(0, 'none', 'no known way to turn it into gold', tuple(flags + ['no_value']), {},
-                         if_skilled=if_skilled, disenchant=de)
+                         if_skilled=if_skilled, disenchant=de, coins=coins, lock_skill=lock_skill, quests=quests)
         best = max(channels, key=lambda k: channels[k])
         if best == 'open' and channels['open'] >= WORTH_OPENING * max(channels.get('AH', 0), vendor, 1):
             flags.append('open_it')
@@ -254,4 +307,22 @@ class Valuer:
             flags.append('held_at_buy_price')
             how += f' (held at what buying one costs, {fmt_money(buy)})'
         return Value(value, best, how, tuple(flags), channels, contents[:12], source, if_skilled,
-                     crafted, cap, beyond, cap_by, de)
+                     crafted, cap, beyond, cap_by, de, coins, lock_skill, quests)
+
+    def quests(self, iid: int) -> list[dict]:
+        """The quests an item is for (classicrewards.quests_for: only ones Forever's quest list has), each reward item
+        at what it is worth: shown in the item's details, never counted (a quest pays once per character)."""
+        e = self.e
+        w = getattr(e, 'w', None)
+        data = getattr(w, 'classic_rewards', None)
+        if not data:
+            return []
+        q = getattr(w, 'questie', None)
+        start = ((q.items.get(iid) or {}).get('startQuest') if q else None) or None
+        out = classicrewards.quests_for(data, iid, q.quests if q else {}, start)
+        for x in out:
+            x['items'] = [{'item_id': i, 'name': e.name(i), 'count': n, 'value': self.value(i, OPEN_DEPTH).value * n}
+                          for i, n in x['items']]
+            x['choice'] = [{'item_id': i, 'name': e.name(i), 'count': n, 'value': self.value(i, OPEN_DEPTH).value * n}
+                           for i, n in x['choice']]
+        return out
