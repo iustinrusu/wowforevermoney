@@ -83,7 +83,7 @@ def fetch(key: str = '', dirpath: Path | None = None, opener=None, log=print) ->
             pages += 1
             (tmp / f'drops_{pages}.json').write_bytes(body)
             rates += len(d['rates'])
-            total = max(total, _int(d.get('total')) or 0)
+            total = max(total, _int(d.get('totalRates', d.get('total'))) or 0)   # rates only: not the measured zeros
             as_of = max(as_of, str(d.get('dataAsOf') or ''))
             log(f'Everloot: page {pages}, {rates:,} of {total:,} rates')
             url = d.get('next') if d['rates'] else None

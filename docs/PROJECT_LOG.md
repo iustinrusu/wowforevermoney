@@ -1145,6 +1145,16 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-14 Everloot's drop rates, refreshed with the user's key (data as of 2026-12-14 18:41 UTC): 10,014 rates (and
+  183 measured zeros) for 2,171 mobs and 940 object rates, from 38,226 loot windows in 2,945 uploads (15 Nov: 1,807
+  rates, 213 mobs, 9,825 windows). Samples stay small: a median of 10 loot windows a rate, 1,691 rates from 30 or more.
+  Where Everloot and the Wowhead Forever pages read both have a mob and item (602 pairs), Wowhead's sample is bigger every
+  time (median 3,878 loots against 11), so "the bigger sample wins" would never pick Everloot: it stays a gap filler
+  (checklist C8). Of the pairs both big enough to judge, 120 agree (median ratio 1.06) and 6 disagree; some look like a
+  skin compared with corpse loot (Medium Leather from npc 1022: Everloot 1 in 41, Wowhead 3,282 in 6,579). In the
+  engine: mob rows using Everloot rates 49 -> 140, rows from Everloot alone 26 -> 38, mob rows 1,541 -> 1,554 (mostly
+  mid-level mobs Wowhead has no page read for).
+
 - 2026-12-14 Other WoW: Forever data sources (the user: "any other online resources or databases ... wowhead is slow and
   incomplete, also inaccurate sometimes"; a web search, then their pages read; on 2026-11-14 only Everloot was found):
   - Everloot (everloot.app): open, player data CC BY-SA 4.0 (credit "Data from Everloot (https://everloot.app), CC BY-SA
@@ -1639,6 +1649,11 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** (seventh part) Everloot refresh run (the user saved their own key in Settings). Downloaded with
+  `python -m wfm.everloot --update`: data/everloot/drops_1.json, drops_2.json, drops_3.json from
+  https://everloot.app/api/rollups/drops (3 requests, 2.2 MB in all, CC BY-SA 4.0; the 15 Nov copy, 4 files, was
+  replaced). The progress line now counts rates without the measured zeros (`totalRates`). What it shows: Verified facts.
 
 - **2026-12-14** (sixth part) Everloot refresh, ready for the user's key (the user: "I'll get a key first").
   `everloot.fetch` (every page of /api/rollups/drops through each page's `next`, only on Everloot's own URL; into a new
