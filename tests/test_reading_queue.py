@@ -51,6 +51,18 @@ class ReadingQueueTests(unittest.TestCase):
         self.assertEqual(ids[:2], [FARM, SHOWN])
         self.assertIn('the WoW Classic table suggests about 2.9g an hour from steady drops (mostly Raw Meat)', farm['text'])
 
+    def test_a_mob_in_the_way_at_a_farm_area_moves_up(self):
+        e = engine()
+        area = SimpleNamespace(kind='farm_area', title='Farm Felwood around 30, 40: Something', key='area:361:30:40',
+                               detail={'steady_gph': 150000, 'others': [{'npc': SHOWN, 'name': 'Partly Known', 'points': 6}]})
+        shown = SimpleNamespace(kind='mob_spot', gph=5000, detail={'npc': SHOWN})          # 50s an hour known now
+        q = coverage.reading_queue(e, [shown, area], CREATURES, {}, {READ}, [], 0.2)
+        r = next(r for r in q if r['id'] == SHOWN)
+        self.assertEqual(r['score'], (30 * 950 - 5000) * 1.5)                # 23,500 x 1.5 = 35,250
+        self.assertEqual(q[0]['id'], SHOWN)                                   # ahead of the mob at 28,500 now
+        self.assertIn('in the way at 1 farm area, the best Farm Felwood around 30, 40: Something (15.0g an hour)',
+                      r['text'])
+
     def test_rare_classic_drops_pick_no_page(self):
         # the user, 2026-11-28: consistent farms, not extremely low drops. 0.01 a kill x 60 kills = 0.6 an hour: a rare
         # drop, so it doesn't count toward the mob's place in the queue; 0.02 x 60 = 1.2 an hour does

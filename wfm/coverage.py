@@ -136,6 +136,7 @@ def fish_items(classic_fishing) -> set[int]:
 # ---------- the reading queue: items and mobs, by gold a day the app can't see yet ----------
 QUEUE_LEN = 150
 MIN_SPAWNS = 5          # a mob with fewer spawn points in Forever (QuestieDB) is a rare or named one: not a farm
+AREA_BOOST = 1.5        # a mob in the way at a farm area counts half again in the queue: its page settles the area
 
 
 def spawn_points(npc: dict | None) -> int:
@@ -213,6 +214,21 @@ def reading_queue(engine, opps, creatures: dict, best_use: dict, read_npcs: set[
     weight: a mob, the gold an hour its Classic table suggests beyond Forever data (an hour a day); an item without
     Forever source data, your share of what the region trades of it a day."""
     rows = mob_candidates(engine, opps, creatures, best_use, read_npcs)
+    # a mob with no Forever drop data standing in the way at a farm area (2026-12-14, farm areas): its page says
+    # whether the area earns more or less than shown, so it moves up by AREA_BOOST, and its line names the best area
+    in_way: dict[int, list] = {}
+    for o in opps or []:
+        if getattr(o, 'kind', None) == 'farm_area':
+            for x in o.detail.get('others') or []:
+                in_way.setdefault(x['npc'], []).append(o)
+    for r in rows:
+        areas = in_way.get(r['id'])
+        if areas:
+            best = max(areas, key=lambda o: o.detail.get('steady_gph') or 0)
+            r['score'] *= AREA_BOOST
+            r['areas'] = len(areas)
+            r['text'] += (f"; in the way at {len(areas)} farm area{'s' if len(areas) > 1 else ''}, the best "
+                          f"{best.title} ({(best.detail.get('steady_gph') or 0) / 10000:,.1f}g an hour)")
     gd = engine.gd
     for r in item_queue or []:
         if dungeon_only(engine, r['item_id']):
@@ -235,8 +251,9 @@ def queue_check(queue: list[dict], kills: float) -> dict:
                        f"level 30 half). A mob: what an hour of it ({kills:g} kills for a typical mob of your level, "
                        f"paced by its health) earns by the WoW Classic loot table at today's prices and market limits, "
                        f"from steady drops only (ones that come at least once an hour: a rare recipe or epic doesn't make "
-                       f"a farm), beyond what Forever data shows now; its own page gives every drop, its coins and health. The "
-                       f"Classic table only picks the order: it never sets a value. An item without Forever source data: "
+                       f"a farm), beyond what Forever data shows now; its own page gives every drop, its coins and health. A "
+                       f"mob in the way at a farm area (Gathering, Farm areas) counts half again: its page settles the "
+                       f"area. The Classic table only picks the order: it never sets a value. An item without Forever source data: "
                        f"your share of what the region trades of it a day; its page gives every source at once. Left "
                        f"out: rare and named mobs (under {MIN_SPAWNS} spawn points), items only dungeon and raid mobs "
                        f"drop (the app doesn't rank dungeon runs: their loot is split with the group, and a run's length "

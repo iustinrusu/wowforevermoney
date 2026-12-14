@@ -44,6 +44,24 @@ runs nothing. End commit messages with: Co-Authored-By: Claude Opus 5.5 <noreply
   the market limit and its kill speed, minus what Forever data shows; rare and named mobs (under 5 spawn points in
   QuestieDB) left out. An item without Forever source data: your share of the region's trade in it a day; items only
   dungeon mobs drop are left for the Dungeons view (C4). Read it from the top, skip pages read in the last month.
+- Session 17 (2026-12-14; the user: "Reading session 17"): 20 requests, 2 minutes apart, no block. First the two mobs
+  session 16 named: npcs 8539 Eyeless Watcher (75 Forever drop rows, 1,949 kills, 5s 26c a kill) and 8542 Death
+  Singer (126 rows, 4,783 kills, 5s 22c). One pool: object 186283 Shipwreck Debris has no Forever page at all (Wowhead
+  shows its "Forever Objects" list instead): not in Forever; the entry was taken out of the batch. Then the reading
+  queue's top 17, which since this session moves a mob in the way at a farm area up by half again
+  (`coverage.AREA_BOOST`): items 940 Robes of Insight (45 drop rows), 15564 Rugged Armor Kit (one container: crafted),
+  12555 Battlechaser's Greaves (14), 6149 Greater Mana Potion (83 drop rows, 15 objects, 10 containers, 9 fishing), 7070
+  Elemental Water (32, fishing 5), 18332 Libram of Rapidity (49), 9061 Goblin Rocket Fuel (2, 2 containers), 12436
+  Frostmaul E'ko (3), 273120 Blueprint: Seed Hybridizer (1), 14500 Pattern: Wizardweave Robe (1), 3369 Grave Moss (one
+  herb node, one object); npcs 5990 Redstone Basilisk (76 rows, skinned 3,622), 6518 Tar Lurker (202), 5992 Ashmane Boar
+  (78, skinned 3,674), 7101 Warpwood Shredder (162), 5983 Bonepicker (no Forever data at all: re-read later), 6519 Tar
+  Lord (183). The tab's storage was empty: reader set up from the file (SHA-256 284332420e... matched), `wfm_go3` written
+  again. Batch saved with `tools/receive_batch.py` (54,883 characters, SHA-256 128714ea... matched the tab's), kept as
+  `wfm_pages_saved_017`; `wfm_pages` NOT cleared (clear it on the next session's first page). Pages: 268 items, 15
+  objects, 62 npcs. Results (`tools/compare_pages.py`, same prices): Death Singer 2g 04s -> 12g 43s an hour (steady 1g
+  83s -> 4g 27s), Eyeless Watcher 2g 03s -> 8g 89s (steady 2g 03s -> 5g 52s), Tar Lord steady 14s -> 6g 75s; traded
+  materials with Forever data for every way 125 -> 127 of 346, looted items 209 -> 218; mob rows 1,507 -> 1,541. Next:
+  the queue from the top (it puts farm areas' unread mobs higher now), the next pool (School of Fish 180184).
 - Session 15 (2026-12-11; the user: "Reading session 15"): 20 pages, 2 minutes apart, no block. First the re-reads
   session 14 asked for: Dreamfoil 13463 (now 8 Forever drop rows, 8 chests, 5 containers, 3 fishing, and the Marefoil
   node 566788: 361 of 391 gathers with stack sizes, 1/2/3 at 34/30/36%) and Death Lotus 248822 (4 nodes: on the

@@ -1145,6 +1145,27 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-14 Other WoW: Forever data sources (the user: "any other online resources or databases ... wowhead is slow and
+  incomplete, also inaccurate sometimes"; a web search, then their pages read; on 2026-11-14 only Everloot was found):
+  - Everloot (everloot.app): open, player data CC BY-SA 4.0 (credit "Data from Everloot (https://everloot.app), CC BY-SA
+    4.0"), code AGPL. Live API: /api/rollups/drops (drop rates with loot-window counts, tiers: reported by 1 player,
+    verified by 2, confirmed at 3+), /api/corpus/public (loot windows with their items, npc and object sightings with
+    positions, skinning windows, money events; fishing by zone only), OpenAPI at /api/openapi.json. Without a key 30
+    requests an hour per address, 500 rows a page; a free key (an account) 2,000 an hour, 5,000 rows a page; "copying
+    it in bulk takes a free key". The bulk files (data.everloot.app) are from 2026-10-19, made by hand: older than the
+    live API. The app used 4 pages of /api/rollups/drops on 2026-11-15 (data/everloot/).
+  - EverlookDB (everlookdb.com, Collector addon): free downloads are game-client data only, no drops. Per-entity API
+    without a key (5 or 10 requests a second, the pages disagree), /api/v1/crowd/{kind}/{id}: what players' addons saw
+    (positions, drops with rates). Each corpse or node counted once. No site-wide data licence: per source (ForeverDB
+    GPL-3.0 with attribution, EG Link CC BY 4.0, classic-db GPL-3.0); the licence of players' uploads is not stated; no
+    terms page found.
+  - ForeverDB (foreverdb.net): paid API ($5.99 a month, 10,000 requests a day): drop chances with the kills behind them
+    from players' addons, else labelled Classic data; data GPL-3.0 with attribution; mobs with under 30 kills get no
+    Forever rate (its corrections page).
+  - XPCompass (xpcompass.com/forever): 3,554 mobs with kill counts, but no API or download and its terms forbid
+    redistributing; WarcraftMaps: nothing confirmed yet on 2026-12-14; AHledger and foreverdroprate.com refused the
+    reader (429, 403), not tried again.
+
 - 2026-12-14 (to-do H1) The farm meter's saved log of 8-11 Dec (`data/meter_log_2026-12-11.lua`, 106 loots): no loot
   was wrongly counted at 0. On 11 Dec every loot was priced from the app's own table (the meter never reads TSM's
   tooltip), fights included. The 5 loots at 0 (8 Dec, TSM in game) are worth nothing: Ysera's Tear, Freya's Sigil, Mark
@@ -1618,6 +1639,12 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** (fifth part) Wowhead reading session 17 (to-do C1; the user: "Reading session 17"): 20 requests, 2
+  minutes apart, no block; details in `docs/plans/material-coverage.md` (session 17). Death Singer 2g 04s -> 12g 43s an
+  hour, Eyeless Watcher 2g 03s -> 8g 89s; mob rows 1,507 -> 1,541. Reading queue: a mob in the way at a farm area counts
+  half again (`coverage.AREA_BOOST`, its line names the best area; Data health says so); 1 new test, 695 pass. Also the
+  other Forever data sources (Verified facts, a web search and their pages read by a page reader).
 
 - **2026-12-14** (fourth part) Busy farms (Decisions). `wowhead_items.mob_traffic` (each mob's newest loot count and its
   read date: its own page's Drops tab or an item page's "Dropped by" row); `Engine.traffic`, `Engine.busy_share`
