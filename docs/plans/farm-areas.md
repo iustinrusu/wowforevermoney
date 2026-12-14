@@ -43,6 +43,17 @@ Horrors and Plague Monstrosities together in Eastern Plaguelands, with Thorium L
 
 ## Progress
 
+- 2026-12-14, later: **contested spots, an open question for the user.** The user: "some areas are contested, like
+  areas with black slayers, everyone goes for them, so I might not get every one that spawns". Checked: Wowhead
+  Forever's loot counts per spawn point (the mob's own page, else its item pages) as a measure of traffic, over 826
+  open-world mob rows: median 162 kills a point, 90th percentile 783. The busiest are levelling quest mobs (Zanzil
+  Hunter 5,085, Crystal Spine Basilisk 2,627). Black Slayer is 163, the median, though far above the endgame farms
+  (Blighted Horror 8, Dust Stormer 3). Counts also depend on which page was read and when. So the data can't say which
+  spots are contested. Proposed: a setting "where others farm too, you get about N% of the spawns" (50% by default)
+  and an "Others farm here" switch per mob (its row and inside areas), saved in settings. A marked mob counts only
+  that share of its respawns, on its row and in every area. Example: Black Slayer's 336-an-hour limit at 25% is 84,
+  under the 90 pace. Wowhead's kills per point shown in a mob's details as a hint, not counted. The alternative,
+  marking mobs automatically from that number, would often be wrong. Waiting for the user's choice.
 - 2026-12-14: first version built (the user: "C5"). `wfm/farmareas.py` (the pure part: `allocate`, `evaluate`, `find`),
   `Engine.farm_areas`, kind `farm_area`, Gathering "Farm areas" and its details drawer, `/api/opps?key=` (an area's
   mobs and chests open their own rows). As planned: circles of 8 map units, at most 3 a zone that don't overlap, at
