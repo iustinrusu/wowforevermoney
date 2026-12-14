@@ -54,6 +54,20 @@ function ns.try(where, fn, ...)
   return ok
 end
 
+-- Secret values (1.6.13). This client can hand an addon a "secret" value: one it may pass on but not read. Reading it
+-- is an error, "attempt to perform string conversion on a secret string value" (the log of 10 and 13 Dec 2026: a
+-- vendor's id from UnitGUID("npc"), so its prices were not recorded). So a value that may be secret is checked first
+-- and treated as unknown. issecretvalue is the game's own check; a client without it has no secret values.
+function ns.secret(v)
+  return issecretvalue ~= nil and issecretvalue(v) == true
+end
+-- The parts of a GUID ("Creature-0-1-2-3-<npc id>-..."); nothing when it's missing, secret or can't be split
+function ns.guidParts(guid)
+  if guid == nil or ns.secret(guid) or type(guid) ~= "string" then return end
+  local ok, a, b, c, d, e, f = pcall(strsplit, "-", guid)
+  if ok then return a, b, c, d, e, f end
+end
+
 function ns.logReady()                     -- the saved file is loaded: what waited goes in first
   svReady = true
   for _, line in ipairs(early) do store(line) end
@@ -118,7 +132,7 @@ function ns.lootSource()
   local n = (GetNumLootItems and GetNumLootItems()) or 1
   for slot = 1, math.max(n, 1) do
     local ok, guid = pcall(GetLootSourceInfo, slot)
-    if ok and type(guid) == "string" and guid ~= "" then return guid end
+    if ok and not ns.secret(guid) and type(guid) == "string" and guid ~= "" then return guid end   -- secret: none given
   end
   return ""
 end
@@ -248,7 +262,7 @@ local function lootSourceKind()
   -- "Item" = a container from your bags, "GameObject" = bobber/node/chest, "Creature" = a mob; nil = no source given
   local guid = ns.lootSource()
   if guid == "" then return nil, "" end
-  return (strsplit("-", guid)), guid
+  return (ns.guidParts(guid)), guid
 end
 
 local function recordOpened(id, items)       -- one box opened and what it gave: item id -> count
@@ -312,7 +326,7 @@ local function recordLoot()
   local pool
   if activity == "fishing" and GetLootSourceInfo then
     local guid = GetLootSourceInfo(1)
-    local gkind, _, _, _, _, oid = strsplit("-", guid or "")
+    local gkind, _, _, _, _, oid = ns.guidParts(guid)
     oid = (gkind == "GameObject") and tonumber(oid) or 0
     a.sources = a.sources or {}
     a.sources[oid] = (a.sources[oid] or 0) + 1
@@ -476,14 +490,18 @@ end
 
 -- Real vendor prices and stock (game files don't know vendor-specific markups, e.g. Black Market agents)
 local function npcIdFromGuid(guid)
-  if not guid then return nil end
-  local kind, _, _, _, _, id = strsplit("-", guid)
+  local kind, _, _, _, _, id = ns.guidParts(guid)        -- nothing when the game keeps the id secret (1.6.13)
   if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
   return nil
 end
 
 local function recordMerchant()
-  local npc = npcIdFromGuid(UnitGUID("npc"))
+  local guid = UnitGUID("npc")
+  if ns.secret(guid) then
+    ns.log("vendor", "the game keeps this vendor's id from addons here (a secret value): its prices are not recorded")
+    return
+  end
+  local npc = npcIdFromGuid(guid)
   if not npc or not GetMerchantNumItems then return end
   local d = db()
   d.vendors = d.vendors or {}

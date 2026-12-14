@@ -19,6 +19,11 @@
 -- 1.6.8: a minimap button with every command in a list (end of this file), and /gea help.
 -- 1.6.9: everything it counts or skips, and why, goes to the addon's log (ns.log, always on); errors are logged, not
 -- swallowed (ns.try). /gea log shows the last lines.
+-- 1.6.13 (to-do H1, the user: loot in combat may not add up): a price that is only a stand-in (the vendor price
+-- because TSM gave none, or no price at all) is asked again: when the game sends the item's data, when you leave
+-- combat, and 30 s later; before, the first answer stayed for the whole session (see price below). Every event is
+-- handled through ns.try, so an error is logged instead of silently losing a loot; a loot line the game keeps from
+-- addons (a secret value) is said and counted on the window instead of breaking.
 
 local _, ns = ...                   -- the addon's shared table: ns.bagItem (ForeverMoneyBridge.lua), the box a loot
                                     -- window came from
@@ -29,7 +34,7 @@ local function note(...)                   -- a chat message that also goes to t
   print(...)
   log("meter", ...)
 end
-local VERSION = "1.6.12"             -- the same as the .toc's ## Version (tests/test_meter_lua.py checks)
+local VERSION = "1.6.13"            -- the same as the .toc's ## Version (tests/test_meter_lua.py checks)
 local CUT = 0.05
 local TSM_PRICE = "first(DBMinBuyout, DBMarket, DBRegionMarketAvg)"
 -- newer clients (WoW: Forever) moved these into C_Item / C_Spell; the old globals may not exist
@@ -37,7 +42,7 @@ local GetItemInfo = GetItemInfo or (C_Item and C_Item.GetItemInfo) or function()
 local GetSpellInfo = GetSpellInfo or (C_Spell and C_Spell.GetSpellName) or function() return nil end
 local session                       -- {start, paused, pausedAt, pausedFor, money, xp, items = {id = count}, loots = {}}
 local win, lines, lootOpenUntil, lastMoney = nil, {}, 0, nil
-local cache = {}                    -- item id -> {copper, source}: TSM's data only changes on login or /reload
+local cache = {}                    -- item id -> {copper, source, ask again at}: see price below
 
 local function db()
   ForeverMoneyBridgeDB = ForeverMoneyBridgeDB or {}
@@ -71,10 +76,20 @@ local function tsmPrice(id)
   return (ok and type(p) == "number" and p > 0) and math.floor(p * (1 - CUT)) or 0
 end
 
--- what one item is worth, and where the number came from: "app", "tsm", "vendor" or "none"
+-- What one item is worth, and where the number came from: "app", "tsm", "vendor" or "none".
+-- The window never fixes a loot's worth when it's looted: it adds up count x price every second (totals below), so a
+-- better price found later raises the total once, for every one looted. The cache keeps an answer for the session
+-- only when it's a real one: the app's value or TSM's price (TSM's data changes only on login or /reload), or, without
+-- TSM in game, the vendor price. Anything else is a stand-in, asked again (1.6.13, to-do H1): the vendor price because
+-- TSM gave none (TSM in game can answer nothing for a moment, as just after a login or /reload while it loads), or no
+-- price at all. Asked again 30 s later (RECHECK), at once when the game sends the item's data
+-- (GET_ITEM_INFO_RECEIVED) or you leave combat (PLAYER_REGEN_ENABLED), and on every call while the game hasn't sent
+-- the item's data yet. Before 1.6.13 a stand-in stayed for the whole session once the item's data had come.
+local RECHECK = 30
+local repriced                       -- logs a stand-in that was replaced (defined with the log's wording, below)
 local function price(id)
   local hit = cache[id]
-  if hit then return hit[1], hit[2] end
+  if hit and not (hit[3] and GetTime() >= hit[3]) then return hit[1], hit[2] end
   local v, src = 0, "none"
   if useApp() then
     local t = ForeverMoneyBridge_Prices and ForeverMoneyBridge_Prices.items
@@ -85,8 +100,21 @@ local function price(id)
     local ah, sell = tsmPrice(id), vendorPrice(id)
     if ah > 0 and ah >= sell then v, src = ah, "tsm" elseif sell > 0 then v, src = sell, "vendor" end
   end
-  if GetItemInfo(id) then cache[id] = { v, src } end   -- item data not loaded yet: ask again next time
+  local loaded = GetItemInfo(id) ~= nil
+  local real = src == "app" or src == "tsm" or (loaded and not hasTSM())
+  cache[id] = { v, src, (not real) and (loaded and GetTime() + RECHECK or GetTime()) or nil }
+  if hit and hit[1] ~= v and repriced then repriced(id, hit[1], hit[2], v, src) end
   return v, src
+end
+
+-- the stand-ins asked again now: one item (the game sent its data) or all of them (you left combat)
+local function askAgain(id)
+  if id then                                         -- the game sends item data often: look at that one only
+    local hit = cache[id]
+    if hit and hit[3] then hit[3] = 0 end
+    return
+  end
+  for _, hit in pairs(cache) do if hit[3] then hit[3] = 0 end end
 end
 
 -- Containers count 0 until opened: the app's list when there is one, else the item's tooltip says "<Right Click to
@@ -267,6 +295,11 @@ local function refresh()
     if sources.vendor + sources.none > 0 then
       note = note .. string.format(" · %d at vendor price, %d unpriced", sources.vendor, sources.none)
     end
+  end
+  local hidden = session.secret or 0                   -- loot lines the game kept from addons: not counted (1.6.13)
+  if hidden > 0 then
+    note = note .. string.format(" · |cffff9060%d loot line%s the game hid from addons, not counted|r", hidden,
+      hidden == 1 and "" or "s")
   end
   win.note:SetText(note)
 end
@@ -496,7 +529,8 @@ local function stop(endedAt)          -- endedAt: when it really ended (a sessio
     items = session.items, money = session.money, value = value, total = total,
     perHour = secs > 0 and math.floor(total / secs * 3600) or 0, prices = session.app and "app" or "tsm",
     pricesMade = ForeverMoneyBridge_Prices and ForeverMoneyBridge_Prices.made or 0,
-    xp = xp, xpPerHour = secs > 0 and math.floor(xp / secs * 3600) or 0, level = UnitLevel("player") })
+    xp = xp, xpPerHour = secs > 0 and math.floor(xp / secs * 3600) or 0, level = UnitLevel("player"),
+    hiddenLines = session.secret })
   while #m.sessions > 50 do table.remove(m.sessions) end
   note(string.format("|cffe8c060Gold Ever After|r stopped: %s in %d min%s%s. Saved.", money(total), secs / 60,
     secs >= 60 and (" (" .. money(total / secs * 3600) .. " an hour)") or "",
@@ -520,7 +554,7 @@ local function keepRunning()           -- at PLAYER_LOGOUT (a /reload too)
   if not session then m.running[me()] = nil return end
   m.running[me()] = { saved = time(), elapsed = elapsed(), paused = session.paused, money = session.money,
     xp = session.xp, items = session.items, unopened = session.unopened, loots = session.loots, seen = session.seen,
-    zone = session.zone, app = session.app, hidden = (win and not win:IsShown()) or nil }
+    zone = session.zone, app = session.app, hidden = (win and not win:IsShown()) or nil, secret = session.secret }
 end
 
 local function carryOn()               -- at PLAYER_LOGIN
@@ -531,7 +565,7 @@ local function carryOn()               -- at PLAYER_LOGIN
   local now = GetTime()
   session = { start = now - (s.elapsed or 0), paused = true, pausedAt = now, pausedFor = 0, money = s.money or 0,
     xp = s.xp or 0, items = s.items or {}, unopened = s.unopened or {}, loots = s.loots or {}, seen = s.seen or {},
-    zone = s.zone or "?", app = s.app }
+    zone = s.zone or "?", app = s.app, secret = s.secret }
   local away = time() - (s.saved or 0)
   if away > RESUME_MINUTES * 60 then
     note(string.format("|cffe8c060Gold Ever After|r: you logged out %s ago with a session running, so it ends there.",
@@ -560,6 +594,16 @@ local debug = false
 local function say(...)                  -- always to the log; in chat too with /gea debug
   log("meter", ...)
   if debug then print("|cffe8c060Gold Ever After|r", ...) end
+end
+
+local SOURCE = { app = "the app's", tsm = "TSM", vendor = "vendor price", none = "no price" }
+-- a stand-in price replaced (1.6.13): what it is now, what it was, and what that does to the session's total
+repriced = function(id, was, wasSrc, now, src)
+  local n = session and session.items[id]
+  if not n or n == 0 then return end
+  say(string.format("price asked again: %s %s (%s) instead of %s (%s), %d looted this session: the total goes %s %s",
+    GetItemInfo(id) or ("item " .. id), money(now, true), SOURCE[src], money(was, true), SOURCE[wasSrc], n,
+    now > was and "up" or "down", money(math.abs(now - was) * n, true)))
 end
 
 local function pattern(fmt)            -- "You receive loot: %s." -> "^You receive loot: (.+)%.$"
@@ -648,7 +692,8 @@ local function noteWindow()
   windowCounted = true
   local guid = (ns.lootSource and ns.lootSource()) or (GetLootSourceInfo and GetLootSourceInfo(1)) or ""   -- the first
   -- slot with a source (slot 1 is often the coins)
-  local kind = strsplit("-", guid)
+  local kind
+  if ns.guidParts then kind = ns.guidParts(guid) else kind = strsplit("-", guid) end   -- secret: no kind (1.6.13)
   local cast = (GetTime() - lastCast.t <= CAST_WINDOW) and lastCast.kind or nil
   lastCast.kind = nil
   local what, box, how
@@ -733,11 +778,19 @@ end
 local setupMinimap, toggleMinimap   -- the minimap button (end of this file), made at login: its saved place is loaded by then
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED", "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "PLAYER_MONEY",
-                    "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED", "PLAYER_LOGIN", "PLAYER_LOGOUT" }) do
+                    "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "BAG_UPDATE_DELAYED", "PLAYER_LOGIN", "PLAYER_LOGOUT",
+                    "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED" }) do
   pcall(ev.RegisterEvent, ev, e)
 end
 ev:RegisterEvent("UNIT_SPELLCAST_SUCCEEDED")
-ev:SetScript("OnEvent", function(_, event, msg, _, spellId)
+
+local function hiddenLine(what)          -- a chat line the game keeps from addons (a secret value): it can't be read
+  session.secret = (session.secret or 0) + 1
+  say(what .. " the game keeps from addons (a secret value), so it can't be read: not counted ("
+    .. session.secret .. " this session)")
+end
+
+local function onEvent(_, event, msg, _, spellId)
   if event == "PLAYER_LOGIN" then                     -- a session running at the last logout or /reload; the minimap button
     try("farm meter: carry on a session", carryOn)
     if setupMinimap then try("farm meter: minimap button", setupMinimap) end
@@ -756,6 +809,20 @@ ev:SetScript("OnEvent", function(_, event, msg, _, spellId)
     end
     return
   end
+  if event == "PLAYER_REGEN_ENABLED" or event == "GET_ITEM_INFO_RECEIVED" then
+    -- out of combat, or the game sent an item's data: stand-in prices are asked again now, and the loot you have is
+    -- priced again at once, so the window, the log and a session saved right after have the new number
+    if not session then return end
+    local id = event == "GET_ITEM_INFO_RECEIVED" and tonumber(msg) or nil
+    if event == "GET_ITEM_INFO_RECEIVED" and not id then return end
+    askAgain(id)
+    if id then
+      if session.items[id] then price(id) end
+    else
+      for item in pairs(session.items) do price(item) end
+    end
+    return
+  end
   if not session or session.paused then
     lastMoney = GetMoney()
     return
@@ -769,6 +836,7 @@ ev:SetScript("OnEvent", function(_, event, msg, _, spellId)
     try("farm meter: boxes left", reconcileBoxes)
   elseif event == "CHAT_MSG_LOOT" then
     if GetTime() <= skipUntil then return end
+    if ns.secret and ns.secret(msg) then hiddenLine("a loot line") return end
     local link, n = nil, 1
     if LOOT_MANY then link, n = msg:match(LOOT_MANY) end
     if not link and LOOT_ONE then link = msg:match(LOOT_ONE) end
@@ -782,8 +850,11 @@ ev:SetScript("OnEvent", function(_, event, msg, _, spellId)
       return
     end
     session.items[id] = (session.items[id] or 0) + n
-    say("item:", link, "x" .. n, money(price(id) * n))
+    local p, src = price(id)
+    say("item:", link, "x" .. n, money(p * n), "(" .. SOURCE[src] .. (cache[id] and cache[id][3]
+      and ", asked again later" or "") .. ")")
   elseif event == "CHAT_MSG_MONEY" then
+    if ns.secret and ns.secret(msg) then hiddenLine("a coin line") return end
     local copper = coinLine(msg or "")
     if copper then                                     -- your own line: its amount, whatever the timing
       chatCoins, moneyDelta = true, nil
@@ -812,6 +883,11 @@ ev:SetScript("OnEvent", function(_, event, msg, _, spellId)
       if C_Timer then C_Timer.After(2, function() if moneyTimer == mine then moneyDelta = nil end end) end
     end
   end
+end
+-- every event through ns.try (1.6.13): an error is logged with where it happened, never lost in silence (WoW hides
+-- addon errors unless its script errors setting is on, so a loot that broke the handler left no trace before)
+ev:SetScript("OnEvent", function(self, event, ...)
+  try("farm meter: " .. tostring(event), onEvent, self, event, ...)
 end)
 
 -- /gea start | stop | pause | resume | min | hide | show | prices | debug | minimap | help; anything else goes to the

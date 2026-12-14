@@ -8,12 +8,15 @@ Each item points to a plan file or carries the full brief. Follow CLAUDE.md's st
 step, commit and push each finished piece, tick it off here and note it in docs/PROJECT_LOG.md. If usage gets
 tight: finish the current piece, commit, update this list, and set a reminder that runs nothing.
 
-**Next: H1 below (high priority), then part C.** Parts A and B are done (B2, the UI overhaul, signed off by the user on
+**Next: part C.** H1 was built on 2026-12-14 (addon 1.6.13); only its check in game is left. Parts A and B are done (B2, the UI overhaul, signed off by the user on
 2026-11-20).
 
 ## H. High priority (the user, 2026-12-11)
 
-H1. [ ] **Farm meter: loot picked up in combat may count no gold** (the user, 2026-12-11: "potential gea farm meter
+H1. [x] (built 2026-12-14, addon 1.6.13, 8 Lua tests; left: the check in game, `/gea start`, loot in a fight,
+       `/gea stop`, `/reload`, then Claude reads the log. The saved log showed no loot wrongly at 0: details in
+       `docs/plans/farm-meter.md` and the project log of 2026-12-14)
+       **Farm meter: loot picked up in combat may count no gold** (the user, 2026-12-11: "potential gea farm meter
        issue when looting in combat, gold might not add correctly because tsm tooltip is not displayed in combat ...
        maybe add to a queue to check price after leaving combat"; "save it as todo and we do it later").
        What the code does (checked 2026-12-11, ForeverMoneyBridge 1.6.12): the meter doesn't read TSM's tooltip. At

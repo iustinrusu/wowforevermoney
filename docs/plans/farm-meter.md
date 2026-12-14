@@ -41,6 +41,23 @@ sales, soulbound items, things that don't sell, crafted worth with its daily cap
   bar. `/gea hide` / `/gea show` hide it completely; the session keeps counting either way. The open title is just
   "Gold Ever After" (the old "· farm meter" ran under the Pause button at the 260-pixel width); paused shows on the
   Time line.
+- Loot in combat (1.6.13, to-do H1; the user, 2026-12-11: "gold might not add correctly because tsm tooltip is not
+  displayed in combat"). What the saved log showed (`data/meter_log_2026-12-11.lua`, 8-11 Dec, 106 loots): the meter
+  never reads TSM's tooltip; on 11 Dec every loot was priced from the app's own table, fights included. 5 loots were
+  counted at 0, all on 8 Dec (TSM in game), and all worth nothing (four quest items, a recipe with no listings and no
+  vendor price). The addon's own loot-line handler logs every error and logged none, so the game didn't hide loot
+  lines in open-world fights. The weak spot found instead: the price cache kept the first answer for the whole session
+  once the item's data had come, so a moment when TSM in game answered nothing (a login, a `/reload`) left the vendor
+  price or 0 for the rest of the session. Since 1.6.13 only real answers are kept (the app's, TSM's, or the vendor
+  price without TSM); a stand-in is asked again after 30 s, at `PLAYER_REGEN_ENABLED` and at
+  `GET_ITEM_INFO_RECEIVED` for that item, and the log says "price asked again: ... the total goes up ...". The worth
+  of loot was never fixed at loot time (count x price each second), so a new price counts once for every one looted.
+  Also: every event goes through `ns.try` (an error is logged, not lost: WoW hides addon errors by default); a loot or
+  coin line the game keeps secret is said in the log and on the window ("N loot lines the game hid from addons");
+  GUIDs are split through `ns.guidParts`, which treats a secret one as unknown. That fixes the "vendor prices" errors
+  in the log of 10 and 13 Dec ("attempt to perform string conversion on a secret string value" on `UnitGUID("npc")`).
+  To check in game: `/gea start`, loot in a fight, `/gea stop`, `/reload`; the log's item lines now say where each
+  price came from ("(TSM)", "(the app's)", "(vendor price, asked again later)").
 - The app still never uses these sessions as farming rates (user's rule, 2026-11-14); it may show them on the
   Gathering tab as "your sessions" if the user wants.
 

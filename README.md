@@ -129,6 +129,12 @@ See docs/PROJECT_LOG.md, open items.
   `/gea debug` prints in chat what the meter makes of each loot window and each box.
 - **Gold looted** counts your own coin lines ("You loot 3 Silver, 15 Copper", "Your share of the loot is ..."), so two
   loots in quick succession both count. Other players' coins, sales, mail and quest rewards don't.
+- **Prices asked again** (1.6.13): the meter adds up count × price every second, so an item's worth is never fixed at
+  the moment you loot it. When TSM in game gives no price for an item (as just after a login or `/reload`), the vendor
+  price or nothing stands in, and the meter asks again 30 seconds later, as soon as a fight ends, and when the game
+  sends the item's data. The new price then counts once for every one you looted, and the log says what changed.
+  The app's own prices and TSM's are kept for the whole session. A loot line the game keeps from addons (a "secret"
+  value, as some fights may do) can't be read: the window says how many there were.
 - **Minimap button:** a gold coin on the edge of the minimap. Click it for every command in a list (start, pause,
   stop, hide or show, fold, the price source, debug, the full command list); hover a line to see what it does. Drag the
   coin around the minimap to move it: its place is saved and kept through relogs, `/reload` and game restarts (the same

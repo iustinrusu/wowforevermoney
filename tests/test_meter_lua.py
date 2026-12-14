@@ -782,6 +782,105 @@ class MeterTests(unittest.TestCase):
         self.open_into_bags([(5530, 2)])                                   # and a box straight after, no coins
         self.assertEqual(self.refresh().kv[3].text, '|cffc7c7cf2s|r')
 
+    # 1.6.13, to-do H1: a stand-in price (TSM gave none, or no price at all) is asked again; a real one is kept
+
+    def test_a_price_tsm_did_not_give_in_a_fight_is_asked_again_when_it_ends(self):
+        g = self.g
+        self.slash('start')
+        self.lua.execute('TSM_PRICES[8150] = nil')            # TSM in game answers nothing for Deeprock Salt now
+        self.loot(8150, 'Deeprock Salt', 3)                    # the vendor price as a stand-in: 3 x 250 = 750
+        self.assertTrue(self.in_log('meter: item: [Deeprock Salt] x3 7s 50c (vendor price, asked again later)'))
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf7s|r |cffeda55f50c|r')
+        self.lua.execute('TSM_PRICES[8150] = 313')             # TSM answers again, but nothing has asked yet
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf7s|r |cffeda55f50c|r')
+        self.fire('PLAYER_REGEN_ENABLED')                      # out of combat: 313 - 5% = 297, 3 x 297 = 891
+        self.assertTrue(self.in_log('meter: price asked again: Deeprock Salt 2s 97c (TSM) instead of 2s 50c (vendor '
+                                    'price), 3 looted this session: the total goes up 1s 41c'))   # 3 x 47
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf8s|r |cffeda55f91c|r')
+        g.NOW += 60                                            # up once only: TSM's price is kept now
+        self.fire('PLAYER_REGEN_ENABLED')
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf8s|r |cffeda55f91c|r')
+        self.assertEqual(sum('price asked again' in l for l in self.logged()), 1)
+        self.slash('stop')
+        self.assertEqual(g.ForeverMoneyBridgeDB.meter.sessions[1].value, 891)
+
+    def test_a_stand_in_is_asked_again_30_seconds_later(self):
+        g = self.g
+        self.slash('start')
+        self.lua.execute('TSM_PRICES[8150] = nil')
+        self.loot(8150, 'Deeprock Salt', 2)                    # 2 x 250
+        self.lua.execute('TSM_PRICES[8150] = 313')
+        g.NOW += 29
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf5s|r')
+        g.NOW += 1                                             # 30 s after: 2 x 297 = 594
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf5s|r |cffeda55f94c|r')
+
+    def test_an_item_the_game_had_no_data_for_is_priced_when_the_data_comes(self):
+        self.slash('start')
+        self.loot(4000, 'Late Item')                           # no item data yet, TSM has none: no price
+        self.assertTrue(self.in_log('meter: item: [Late Item] x1 0c (no price, asked again later)'))
+        self.assertIn('1 unpriced', self.refresh().note.text)
+        self.lua.execute('ITEMS[4000] = { "Late Item", 100 }; TSM_PRICES[4000] = 1000')
+        self.fire('GET_ITEM_INFO_RECEIVED', 4000, True)        # 1,000 - 5% = 950
+        self.assertTrue(self.in_log('meter: price asked again: Late Item 9s 50c (TSM) instead of 0c (no price), 1 '
+                                    'looted this session: the total goes up 9s 50c'))
+        win = self.refresh()
+        self.assertEqual(win.kv[2].text, '|cffc7c7cf9s|r |cffeda55f50c|r')
+        self.assertNotIn('unpriced', win.note.text)
+
+    def test_a_real_price_is_kept_for_the_session(self):
+        self.slash('start')
+        self.loot(8150, 'Deeprock Salt')                       # TSM: 297, kept
+        self.assertTrue(self.in_log('meter: item: [Deeprock Salt] x1 2s 97c (TSM)'))
+        self.lua.execute('TSM_PRICES[8150] = 1000')            # TSM's data only changes on a /reload
+        self.fire('PLAYER_REGEN_ENABLED')
+        self.fire('GET_ITEM_INFO_RECEIVED', 8150, True)
+        self.g.NOW += 120
+        self.assertEqual(self.refresh().kv[2].text, '|cffc7c7cf2s|r |cffeda55f97c|r')
+        self.assertFalse(self.in_log('price asked again'))
+
+    def test_without_tsm_the_vendor_price_is_the_answer(self):
+        self.g.TSM_API = None
+        self.slash('start')
+        self.loot(8150, 'Deeprock Salt')
+        self.assertTrue(self.in_log('meter: item: [Deeprock Salt] x1 2s 50c (vendor price)'))
+        self.assertFalse(self.in_log('asked again later'))
+
+    def test_a_loot_line_the_game_keeps_secret_is_said_not_an_error(self):
+        g = self.g
+        self.lua.execute('SECRET = "secret line"; function issecretvalue(v) return v == SECRET end')
+        self.slash('start')
+        self.fire('CHAT_MSG_LOOT', g.SECRET)
+        self.fire('CHAT_MSG_MONEY', g.SECRET)
+        self.loot(8150, 'Deeprock Salt')                       # a line it can read still counts: 297
+        win = self.refresh()
+        self.assertEqual(win.kv[2].text, '|cffc7c7cf2s|r |cffeda55f97c|r')
+        self.assertIn('2 loot lines the game hid from addons, not counted', win.note.text)
+        self.assertTrue(self.in_log('meter: a loot line the game keeps from addons (a secret value), so it can\'t be '
+                                    'read: not counted (1 this session)'))
+        self.assertTrue(self.in_log('meter: a coin line the game keeps from addons'))
+        self.assertFalse(self.in_log('ERROR'))
+        self.reload()                                          # kept through a /reload, then saved with the session
+        self.slash('stop')
+        self.assertEqual(g.ForeverMoneyBridgeDB.meter.sessions[1].hiddenLines, 2)
+
+    def test_a_secret_loot_window_source_is_mob_loot(self):
+        self.lua.execute('SECRET = "Creature-secret"; function issecretvalue(v) return v == SECRET end;'
+                         'LOOT_SOURCES = { SECRET }')
+        self.slash('start')
+        self.fire('LOOT_READY')
+        self.assertTrue(self.in_log('meter: loot window: mobs'))
+        self.assertFalse(self.in_log('ERROR'))
+
+    def test_an_error_in_any_event_is_logged(self):
+        self.slash('start')
+        self.g.GetMoney = self.lua.eval('function() error("no gold today") end')
+        self.fire('PLAYER_MONEY')
+        errors = [l for l in self.logged() if 'ERROR: farm meter: PLAYER_MONEY:' in l]
+        self.assertEqual(len(errors), 1)
+        self.assertIn('no gold today', errors[0])
+
+
 @unittest.skipUnless(lua51, 'lupa is not installed (pip install lupa)')
 class LootLogTests(unittest.TestCase):
     """The loot log (ForeverMoneyBridge.lua): what each container you open gives, never as mob or fishing loot."""

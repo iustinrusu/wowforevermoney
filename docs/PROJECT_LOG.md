@@ -1127,6 +1127,14 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-14 (to-do H1) The farm meter's saved log of 8-11 Dec (`data/meter_log_2026-12-11.lua`, 106 loots): no loot
+  was wrongly counted at 0. On 11 Dec every loot was priced from the app's own table (the meter never reads TSM's
+  tooltip), fights included. The 5 loots at 0 (8 Dec, TSM in game) are worth nothing: Ysera's Tear, Freya's Sigil, Mark
+  of Xavius, Nordrassil Root Cap (quest items) and Recipe: Prehistoric Pulled Raptor (no listings, no vendor price). The
+  loot-line handler in ForeverMoneyBridge.lua logs every error and logged none, so loot lines are readable in
+  open-world fights. Errors that were there: "vendor prices", 5 times on 10 and 13 Dec, "attempt to perform string
+  conversion on a secret string value" splitting `UnitGUID("npc")`: this client has secret values.
+
 - 2026-12-14 TSM's recipe list for the main (`internalData@crafts`, 38 recipes) stops at Leatherworking 225 (Tough Scorpid
   Helm), while the character is at 300. So every Leatherworking recipe from 225 to 300 shows "learn it first" whether
   or not the main knows it. TSM saves the list when the profession window is opened: the user opens Leatherworking
@@ -1592,6 +1600,26 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** (second part) To-do H1, farm meter loot in combat (the user: "Start H1"). ForeverMoneyBridge 1.6.13:
+  - `Meter.lua` `price`: only real answers are kept for the session (the app's value, TSM's price, or the vendor price
+    when TSM isn't in game). A stand-in (the vendor price because TSM gave none, or no price) is asked again after
+    30 s, at `PLAYER_REGEN_ENABLED` (all of them) and at `GET_ITEM_INFO_RECEIVED` (that item). Before, the first answer
+    stayed for the whole session once the item's data had come. The worth of loot was never fixed at loot time (count
+    x price every second), so a new price counts once for every one looted. The log says "price asked again: <item>
+    <new> (<source>) instead of <old> (<source>), N looted this session: the total goes up <difference>". Each item
+    line in the log now names its price's source.
+  - Every meter event goes through `ns.try`, so an error is logged instead of silently losing a loot (WoW hides addon
+    errors by default). A loot or coin line the game keeps secret is logged and counted on the window ("N loot lines
+    the game hid from addons, not counted") and saved with the session (`hiddenLines`).
+  - `ForeverMoneyBridge.lua`: `ns.secret` (the game's `issecretvalue`) and `ns.guidParts` (a GUID split in pcall,
+    nothing when secret), used for the loot window's source, the fishing pool and the vendor's id. That fixes the
+    "vendor prices" errors of 10 and 13 Dec. A vendor whose id is secret is logged and skipped.
+  - Tests: 8 new in `tests/test_meter_lua.py` (asked again when a fight ends, 30 s later, when the item's data comes,
+    a real price kept, the vendor price final without TSM, a secret loot line, a secret loot window source, an error in
+    any event logged); 677 pass. Putting the old rule back fails 2 of them. README and `docs/plans/farm-meter.md`
+    updated; copied into WoW with `python -m wfm.profile`.
+  - Left: the check in game (`/gea start`, loot in a fight, `/gea stop`, `/reload`, then read the log).
 
 - **2026-12-14** "What can we do today?" read from the running app, no code changed. Found TSM's recipe list stuck at
   Leatherworking 225 and the Refined Deeprock Salt market (Verified facts). Today's best moves: sell the Refined
