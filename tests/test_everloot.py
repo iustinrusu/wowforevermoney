@@ -195,3 +195,86 @@ class SettingsSaveTests(unittest.TestCase):
         self.assertIn('busy_farms', sent)
         allowed = set(re.findall(r"'([a-z_]+)'", app_py[app_py.index('allowed = {'):app_py.index('clean = {')]))
         self.assertEqual(sorted(sent - allowed), [])
+
+
+class AutoRefreshTests(unittest.TestCase):
+    """2026-12-14 (the user: "can't we automate the fresh rates on app startup?"): with a key, at most once a day."""
+
+    def setUp(self):
+        import threading
+        from types import SimpleNamespace
+        from wfm import app as app_mod
+        self.app_mod = app_mod
+        self.saved = (app_mod.everloot_mod.fetch, app_mod.everloot_mod.age_hours, app_mod.log)
+        self.calls, self.logged, self.done = [], [], threading.Event()
+
+        def fake_fetch(key, log=None):
+            self.calls.append(key)
+            self.done.set()
+            return {'pages': 3, 'rates': 10014, 'total': 10014, 'as_of': '2026-12-14'}
+        app_mod.everloot_mod.fetch = fake_fetch
+        app_mod.log = self.logged.append
+        self.settings = {'everloot_key': 'evl_k', 'everloot_auto': True}
+        self.app = app_mod.App.__new__(app_mod.App)
+        self.app.settings = SimpleNamespace(snapshot=lambda: dict(self.settings))
+
+    def tearDown(self):
+        m = self.app_mod
+        m.everloot_mod.fetch, m.everloot_mod.age_hours, m.log = self.saved
+
+    def age(self, hours):
+        self.app_mod.everloot_mod.age_hours = lambda *a, **k: hours
+
+    def test_a_day_old_or_missing_with_a_key_refreshes(self):
+        for hours in (25.0, None):
+            self.calls.clear(); self.done.clear()
+            self.age(hours)
+            self.assertTrue(self.app.maybe_refresh_everloot())
+            self.assertTrue(self.done.wait(5))
+            self.assertEqual(self.calls, ['evl_k'])
+        import time
+        for _ in range(50):                                  # the thread logs after fetch returns
+            if any('refreshed' in l for l in self.logged):
+                break
+            time.sleep(0.02)
+        self.assertTrue(any('10,014 rates' in l for l in self.logged))
+        self.assertFalse(any('evl_k' in l for l in self.logged))
+
+    def test_fresh_files_no_key_or_switched_off_do_nothing(self):
+        self.age(3.0)
+        self.assertFalse(self.app.maybe_refresh_everloot())          # less than a day old
+        self.age(30.0)
+        self.settings['everloot_auto'] = False
+        self.assertFalse(self.app.maybe_refresh_everloot())          # Settings: off
+        self.settings.update(everloot_auto=True, everloot_key='')
+        self.assertFalse(self.app.maybe_refresh_everloot())          # no key: Everloot's terms ask for one
+        self.assertEqual(self.calls, [])
+
+    def test_one_at_a_time(self):
+        import threading
+        gate = threading.Event()
+        started = threading.Event()
+
+        def slow(key, log=None):
+            started.set()
+            gate.wait(5)
+            return {'pages': 1, 'rates': 1, 'total': 1, 'as_of': ''}
+        self.app_mod.everloot_mod.fetch = slow
+        self.age(30.0)
+        self.assertTrue(self.app.maybe_refresh_everloot())
+        self.assertTrue(started.wait(5))
+        self.assertFalse(self.app.maybe_refresh_everloot())          # still running
+        gate.set()
+
+    def test_age_from_the_newest_file(self):
+        import os
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            self.assertIsNone(everloot.age_hours(tmp))
+            f = tmp / 'drops_1.json'
+            f.write_text('{}', encoding='utf-8')
+            os.utime(f, (1000000.0, 1000000.0))
+            self.assertAlmostEqual(everloot.age_hours(tmp, now=1000000.0 + 7200), 2.0)
+        finally:
+            import shutil
+            shutil.rmtree(tmp, ignore_errors=True)

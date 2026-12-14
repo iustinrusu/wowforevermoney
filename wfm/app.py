@@ -15,6 +15,7 @@ from . import anomalies, audit, classicmobs, coverage
 from . import advisor as advisor_mod
 from . import altplanner as altplanner_mod
 from . import demand as demand_mod
+from . import everloot as everloot_mod
 from . import progression as progression_mod
 from . import recipefinder as recipefinder_mod
 from . import done as done_mod
@@ -179,6 +180,9 @@ class App:
                     self.recompute('settings changed')
                 else:
                     self.broadcast('tick', {'freshness': self.world.freshness()})
+                if time.time() - getattr(self, '_everloot_checked', 0) > 3600:     # once an hour: due again?
+                    self._everloot_checked = time.time()
+                    self.maybe_refresh_everloot()
             except Exception:
                 log('Watcher error:\n' + traceback.format_exc())
             self._settings_dirty.wait(POLL_SECONDS)
@@ -285,6 +289,37 @@ class App:
         self.record_history()
         self.recompute('startup')
         threading.Thread(target=self.watch_loop, daemon=True, name='watcher').start()
+        self.maybe_refresh_everloot()            # in the background; the watcher picks up the new files
+
+    def maybe_refresh_everloot(self) -> bool:
+        """Refresh Everloot's drop rates in the background when the app starts and then once a day while it runs
+        (the user, 2026-12-14: "can't we automate the fresh rates on app startup?"): only with the user's own key
+        (Settings, everloot_key; Everloot's terms ask for one to copy its data in bulk), only when Settings
+        everloot_auto is on, and only when the newest file is at least a day old. A refresh that stops keeps the old
+        files (everloot.fetch). Returns True when one was started."""
+        s = self.settings.snapshot()
+        key = str(s.get('everloot_key') or '').strip()
+        if not key or s.get('everloot_auto') is False:
+            return False
+        age = everloot_mod.age_hours()
+        if age is not None and age < everloot_mod.REFRESH_HOURS:
+            return False
+        lock = self.__dict__.setdefault('_everloot_lock', threading.Lock())
+        if not lock.acquire(blocking=False):
+            return False                         # one is running already
+
+        def run():
+            try:
+                r = everloot_mod.fetch(key, log=lambda m: None)
+                log(f"Everloot: drop rates refreshed, {r['rates']:,} rates in {r['pages']} page(s), data as of {r['as_of']}")
+            except everloot_mod.FetchStopped as e:
+                log(f'Everloot refresh stopped: {e}. The files from before are kept.')
+            except Exception as e:               # never let it break the app
+                log(f'Everloot refresh failed: {e}. The files from before are kept.')
+            finally:
+                lock.release()
+        threading.Thread(target=run, daemon=True, name='everloot refresh').start()
+        return True
 
     # ---------- views ----------
     def name(self, iid: int) -> str:
@@ -871,7 +906,7 @@ class App:
                    'market_share', 'min_sold_per_day', 'levelling_ah_days', 'show_other_professions', 'include_unverified_recipes',
                    'farm_rates', 'watchlist', 'alerts', 'stale_hours', 'casts_per_hour', 'fishing_skill_bonus', 'kills_per_hour', 'farm_target_gold', 'time_value_gold', 'herb_nodes_per_hour', 'ore_nodes_per_hour', 'objects_per_hour',
                    'own_logs_for_rates', 'fishing_pools', 'sale_price_basis', 'data_key', 'auto_update', 'motion',
-                   'busy_farms', 'everloot_key', 'ah_listing_hours', 'learn_payback_days'}
+                   'busy_farms', 'everloot_key', 'everloot_auto', 'ah_listing_hours', 'learn_payback_days'}
         clean = {k: v for k, v in changes.items() if k in allowed}
         if clean.get('motion', 'system') not in MOTION_CHOICES:
             clean.pop('motion')

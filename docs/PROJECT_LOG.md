@@ -26,6 +26,11 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-14 Everloot refreshes by itself** (the user: "can't we automate the fresh rates on app startup?"): when
+  the app starts and then once a day while it runs, only with the user's own key and only when the newest file is a day
+  old; a setting turns it off. No refresh without a key, by hand or automatic: Everloot's terms ask for a free key to
+  copy its data in bulk (the CLI said "without a key it works too" until now).
+
 - **2026-12-14 Busy farms: a guess from Wowhead Forever's counts** (the user: "some areas are contested, like areas
   with black slayers, everyone goes for them, so I might not get every one that spawns"; offered marking mobs by hand
   or guessing, the user: "Guess from Wowhead"). How busy = Wowhead Forever's loots per open-world spawn point a day
@@ -1649,6 +1654,14 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** (eighth part) Everloot refresh automated (Decisions): `App.maybe_refresh_everloot` (on start and checked
+  once an hour by the watcher, which then reloads the new files and recalculates; one at a time; a failure is logged,
+  the old files kept), `everloot.age_hours`, `REFRESH_HOURS`, setting `everloot_auto` (a checkbox next to the key), the
+  CLI refuses without a key. Tests: 4 new; all pass. Also checked what the refreshed data does for farms: nothing at
+  the top (the best five farms and Top picks the same before and after); it helps mid-level mobs (Whirlwind Ripper,
+  Desolace, levels 32-34, 27g 45s an hour steady; Thundering Exile, Arathi, 23g 40s; only one level 50+ row uses it,
+  Surf Glider 9g 70s), new farm areas in Thousand Needles, Alterac Mountains and Swamp of Sorrows.
 
 - **2026-12-14** (seventh part) Everloot refresh run (the user saved their own key in Settings). Downloaded with
   `python -m wfm.everloot --update`: data/everloot/drops_1.json, drops_2.json, drops_3.json from

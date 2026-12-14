@@ -32,6 +32,18 @@ def files(dirpath: Path | None = None) -> list[Path]:
     return sorted((dirpath or DIR).glob('drops_*.json'))
 
 
+REFRESH_HOURS = 24        # the app refreshes Everloot's drop rates at most once a day (App.refresh_everloot)
+
+
+def age_hours(dirpath: Path | None = None, now: float | None = None) -> float | None:
+    """Hours since the newest drop-rate file was saved; None when there is none."""
+    import time
+    fs = files(dirpath)
+    if not fs:
+        return None
+    return ((now if now is not None else time.time()) - max(f.stat().st_mtime for f in fs)) / 3600
+
+
 API = 'https://everloot.app/api/rollups/drops'
 USER_AGENT = 'WoWForeverMoney/0.1 (personal gold tool)'     # the generic one (CLAUDE.md, privacy)
 PAGE_WITH_KEY, PAGE_WITHOUT = 5000, 500                    # rows a page Everloot allows (its /docs/api/keys)
@@ -46,7 +58,8 @@ def fetch(key: str = '', dirpath: Path | None = None, opener=None, log=print) ->
     following each page's `next`, saved as drops_1.json, drops_2.json, ... in a new folder that replaces the old
     files only once the last page is in, so a refresh that stops halfway (a 429 from the rate limit, a network error)
     keeps what was there. With the user's own key (Settings, everloot_key; sent as "Authorization: Bearer", never
-    logged): 5,000 rows a page, 2,000 requests an hour; without one 500 rows and 30 requests an hour per address.
+    logged): 5,000 rows a page, 2,000 requests an hour (without one 500 rows and 30 requests an hour; Everloot's
+    terms ask for a key to copy its data in bulk, so the app's refreshes always use one).
     Returns {'pages', 'rates', 'total', 'as_of'}. opener: urllib.request.urlopen, replaceable in tests."""
     import shutil
     import urllib.error
@@ -253,8 +266,11 @@ def main(argv=None) -> None:
         return
     from .settings import Settings
     key = str(Settings().snapshot().get('everloot_key') or '').strip()
-    print('With your Everloot key from Settings.' if key else
-          'No Everloot key in Settings: 500 rows a page and 30 requests an hour, so a big refresh can stop halfway.')
+    if not key:
+        print("No Everloot key in Settings. Everloot's terms ask for a free key to copy its data in bulk: make one on "
+              "everloot.app (sign in, then API keys) and paste it into Settings, \"Everloot key\".")
+        raise SystemExit(1)
+    print('With your Everloot key from Settings.')
     try:
         r = fetch(key)
     except FetchStopped as e:
