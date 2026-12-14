@@ -15,6 +15,8 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
   Forever-EU, faction Horde.
 - Main: rogue, level 42. Skinning 275, Leatherworking 161, Fishing 232, Cooking 225, First Aid 225, Poisons.
   Two alts with little gold. Gold ~26.8g across the faction (read from Syndicator).
+- **2026-12-14:** the main is level 60 with Skinning, Leatherworking, Cooking, First Aid and Poisons at 300 and Fishing
+  264 (ForeverMoneyBridge); about 132g across the faction. Owns a Salt Shaker.
 - Profession thinking (2026-11-14 talk): keep Skinning + Leatherworking for the long run (push LW toward 265 for
   Devilsaur Gauntlets before most players reach 60); maybe add a gathering/alchemy alt later.
 - TSM addon + TSM desktop app (syncs AppData.lua about hourly).
@@ -1125,6 +1127,15 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Verified facts (don't re-derive)
 
+- 2026-12-14 TSM's recipe list for the main (`internalData@crafts`, 38 recipes) stops at Leatherworking 225 (Tough Scorpid
+  Helm), while the character is at 300. So every Leatherworking recipe from 225 to 300 shows "learn it first" whether
+  or not the main knows it. TSM saves the list when the profession window is opened: the user opens Leatherworking
+  once, then `/reload`. If the list stays at 38, TSM doesn't record it on Forever, and ForeverMoneyBridge would have to
+  record known recipes itself.
+- 2026-12-14 Refined Deeprock Salt (15409) on Forever-EU: the region sells about 172 a day at about 41g 87s (TSM
+  region sale), and the lowest listing on PvP-Horde is 24g 81s with 520 listed. Deeprock Salt (8150) costs about 3s.
+  A Salt Shaker turns one into the other every 71 hours (Leatherworking 250).
+
 - 2026-12-11 (reading session 16) In Forever, the high-level Solid Chests give about 50s an opening (objects 153454
   Eastern Plaguelands and Winterspring 53s, 153453 Burning Steppes, Western Plaguelands, Azshara 55s, 153451 The
   Hinterlands, Azshara, Tanaris, Blasted Lands 43s; 3,766-7,737 openings), the Large Mithril Bound Chest 62s (Western
@@ -1581,6 +1592,11 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** "What can we do today?" read from the running app, no code changed. Found TSM's recipe list stuck at
+  Leatherworking 225 and the Refined Deeprock Salt market (Verified facts). Today's best moves: sell the Refined
+  Deeprock Salt in the bags, refine another if the Salt Shaker is ready, buy the two enchanting formulas in Everlook and
+  Moonglade, farm Black Slayers in Blasted Lands (about 56g an hour at 90 kills an hour).
 
 - **2026-12-11** (eighth part) Mob rows capped by spawn points and respawn (decision above): `wfm/classicspawns.py`
   (cache data/classicdb/respawn.json, 6,431 mobs, built in about a second), `World._load_classic` loads it,
