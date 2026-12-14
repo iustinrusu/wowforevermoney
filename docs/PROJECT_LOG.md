@@ -1640,6 +1640,16 @@ moved into `forever-data-next.md`.
 
 ## Change log
 
+- **2026-12-14** (sixth part) Everloot refresh, ready for the user's key (the user: "I'll get a key first").
+  `everloot.fetch` (every page of /api/rollups/drops through each page's `next`, only on Everloot's own URL; into a new
+  folder that replaces data/everloot/drops_*.json only once the last page is in, so a refresh that stops at a 429 keeps
+  the old files; the key from Settings as "Authorization: Bearer", never logged; 5,000 rows a page with a key, 500
+  without), `python -m wfm.everloot --update`, setting `everloot_key` (local only, a password field in Settings), README
+  step 4. Fixed: three settings on the Settings page were never saved because the app's allowed list lacked them:
+  `busy_farms` (since this morning), `ah_listing_hours` and `learn_payback_days` (since 2026-12-10, checklist B3): a
+  change there did nothing. A test now checks every field the Settings page sends is on the list. Tests: 5 new; 700
+  pass. Not run yet: the refresh itself (waiting for the key).
+
 - **2026-12-14** (fifth part) Wowhead reading session 17 (to-do C1; the user: "Reading session 17"): 20 requests, 2
   minutes apart, no block; details in `docs/plans/material-coverage.md` (session 17). Death Singer 2g 04s -> 12g 43s an
   hour, Eyeless Watcher 2g 03s -> 8g 89s; mob rows 1,507 -> 1,541. Reading queue: a mob in the way at a farm area counts

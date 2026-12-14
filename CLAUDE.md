@@ -69,6 +69,7 @@ python -m unittest discover -s tests -t .      # the farm meter tests need `pip 
 python -m wfm.audit
 python -m wfm.anomalies
 python -m wfm.classicdb --update
+python -m wfm.everloot --update                # Everloot's drop rates again (the key in Settings, never logged)
 python -m wfm.profile                          # copy the addon into WoW now (then /reload in game)
 ```
 

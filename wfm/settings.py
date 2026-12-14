@@ -49,6 +49,10 @@ DEFAULTS = {
     'own_logs_for_rates': False,
     # Key that unlocks the shared Wowhead Forever data (data/wowhead_forever.pack): from the app's author. Local only.
     'data_key': '',
+    # Your own Everloot API key (everloot.app, free with an account): `python -m wfm.everloot --update` reads it to
+    # refresh Everloot's drop rates quickly (2,000 requests an hour, 5,000 rows a page; without one 30 and 500).
+    # Local only, like data_key: data/settings.json is never committed and the key is never logged.
+    'everloot_key': '',
     # Pull the latest version from GitHub when the app starts (git installs only; fast-forward only, never overwrites).
     'auto_update': True,
     # Sale price on the AH: 'lower' = the lower of the current lowest buyout and the usual sale price, what you can

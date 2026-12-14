@@ -111,3 +111,87 @@ class FillTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FetchTests(unittest.TestCase):
+    """The refresh (python -m wfm.everloot --update): every page, a key in the header only, never a half refresh."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dir = self.tmp / 'everloot'
+        self.dir.mkdir()
+        (self.dir / 'drops_1.json').write_text('{"rates": []}', encoding='utf-8')     # what was there before
+        self.asked, self.logged = [], []
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def opener(self, pages, fail_at=None):
+        import io
+        import urllib.error
+        from email.message import Message
+
+        def open_(req, timeout=None):
+            self.asked.append((req.full_url, req.get_header('Authorization'), req.get_header('User-agent')))
+            n = len(self.asked)
+            if n == fail_at:
+                h = Message()
+                h['Retry-After'] = '1800'
+                raise urllib.error.HTTPError(req.full_url, 429, 'Too Many Requests', h, io.BytesIO(b''))
+            return io.BytesIO(json.dumps(pages[n - 1]).encode('utf-8'))
+        return open_
+
+    def pages(self, limit):
+        rate = lambda i: {'sourceNpcId': 100 + i, 'itemId': 7, 'kills': 50, 'drops': 5}
+        nxt = lambda off: f'https://everloot.app/api/rollups/drops?limit={limit}&offset={off}'
+        return [{'rates': [rate(0), rate(1)], 'total': 3, 'dataAsOf': '2026-12-14T08:00:00Z', 'next': nxt(2)},
+                {'rates': [rate(2)], 'total': 3, 'dataAsOf': '2026-12-14T08:00:00Z', 'next': None}]
+
+    def test_with_a_key_every_page_and_the_key_only_in_the_header(self):
+        r = everloot.fetch('evl_secret', self.dir, self.opener(self.pages(5000)), self.logged.append)
+        self.assertEqual(r, {'pages': 2, 'rates': 3, 'total': 3, 'as_of': '2026-12-14'})
+        self.assertEqual(self.asked[0][0], 'https://everloot.app/api/rollups/drops?limit=5000&offset=0')
+        self.assertEqual([a[1] for a in self.asked], ['Bearer evl_secret'] * 2)
+        self.assertEqual(self.asked[0][2], 'WoWForeverMoney/0.1 (personal gold tool)')
+        self.assertEqual([f.name for f in everloot.files(self.dir)], ['drops_1.json', 'drops_2.json'])
+        self.assertEqual(len(everloot.load(self.dir)['rates']), 3)
+        self.assertFalse(any('evl_secret' in line for line in self.logged))      # never logged
+        self.assertFalse((self.tmp / 'everloot.new').exists())
+
+    def test_without_a_key_smaller_pages_and_no_header(self):
+        everloot.fetch('', self.dir, self.opener(self.pages(500)), self.logged.append)
+        self.assertEqual(self.asked[0][0], 'https://everloot.app/api/rollups/drops?limit=500&offset=0')
+        self.assertEqual([a[1] for a in self.asked], [None, None])
+
+    def test_a_refresh_that_stops_keeps_the_old_files(self):
+        with self.assertRaises(everloot.FetchStopped) as c:
+            everloot.fetch('', self.dir, self.opener(self.pages(500), fail_at=2), self.logged.append)
+        self.assertIn('429', str(c.exception))
+        self.assertIn('try again in 1800 s', str(c.exception))
+        self.assertIn('a key raises it', str(c.exception))
+        self.assertEqual(json.loads((self.dir / 'drops_1.json').read_text(encoding='utf-8')), {'rates': []})
+        self.assertEqual(len(everloot.files(self.dir)), 1)
+        self.assertFalse((self.tmp / 'everloot.new').exists())
+
+    def test_a_next_link_elsewhere_is_not_followed(self):
+        pages = self.pages(500)
+        pages[0]['next'] = 'https://example.com/steal'
+        with self.assertRaises(everloot.FetchStopped):
+            everloot.fetch('evl_secret', self.dir, self.opener(pages), self.logged.append)
+        self.assertEqual(len(self.asked), 1)                                     # the key went nowhere else
+
+
+class SettingsSaveTests(unittest.TestCase):
+    def test_every_setting_the_page_saves_is_allowed(self):
+        """2026-12-14: busy_farms was on the Settings page but not in the app's allowed list, so it was never saved."""
+        import re
+        js = (Path(__file__).resolve().parent.parent / 'web' / 'app.js').read_text(encoding='utf-8')
+        app_py = (Path(__file__).resolve().parent.parent / 'wfm' / 'app.py').read_text(encoding='utf-8')
+        block = js[js.index("$('#save').onclick"):]
+        block = block[block.index('const body = {'):block.index("await api('/api/settings'")]
+        sent = set(re.findall(r'\b([a-z_]+): ', block)) - {'enabled', 'min_daily_profit_gold', 'realm', 'region'} | {'realm'}
+        self.assertIn('busy_farms', sent)
+        allowed = set(re.findall(r"'([a-z_]+)'", app_py[app_py.index('allowed = {'):app_py.index('clean = {')]))
+        self.assertEqual(sorted(sent - allowed), [])

@@ -1,14 +1,14 @@
 """Everloot (everloot.app): WoW: Forever drop rates from players' uploads, a second source to check ours against.
 
-Data from Everloot (https://everloot.app), CC BY-SA 4.0. Saved by hand as data/everloot/drops_*.json, the pages of
-its public API `/api/rollups/drops?limit=500&offset=N` (download approved by the user, 2026-11-15; data/ is never
-committed). In a rate, `kills` counts loot windows of that mob or object (not kills) and `drops` the windows that
+Data from Everloot (https://everloot.app), CC BY-SA 4.0. Saved as data/everloot/drops_*.json, the pages of its
+public API `/api/rollups/drops` (download approved by the user, 2026-11-15; data/ is never committed): by hand on
+2026-11-15, since 2026-12-14 with `python -m wfm.everloot --update` (fetch below; the user's own key from Settings). In a rate, `kills` counts loot windows of that mob or object (not kills) and `drops` the windows that
 had the item, so rate = drops / kills, the same measure as a Wowhead row's count / outof.
 
-Cross-check only (to-do 2c): each rate is compared with the Wowhead Forever counts read by hand for the same mob or
-object and item, and the two are said to disagree only when both samples are big enough for the gap to mean
-something. Everloot's rates are not used in any number yet: whether they may fill gaps where Wowhead has nothing
-(Forever data, but player uploads with small samples) is the user's question once this shows how well they agree.
+Each rate is compared with the Wowhead Forever counts read by hand for the same mob or object and item (Data health),
+and the two are said to disagree only when both samples are big enough for the gap to mean something. Since
+2026-11-15 (the user's checklist C8) a rate from 30+ loot windows fills a gap where Wowhead has none (fill_mob_gaps),
+labelled, never in Top picks.
 """
 from __future__ import annotations
 
@@ -30,6 +30,75 @@ OBJECT_TABS = ('contained-in-object', 'mined-from-object', 'gathered-from-object
 
 def files(dirpath: Path | None = None) -> list[Path]:
     return sorted((dirpath or DIR).glob('drops_*.json'))
+
+
+API = 'https://everloot.app/api/rollups/drops'
+USER_AGENT = 'WoWForeverMoney/0.1 (personal gold tool)'     # the generic one (CLAUDE.md, privacy)
+PAGE_WITH_KEY, PAGE_WITHOUT = 5000, 500                    # rows a page Everloot allows (its /docs/api/keys)
+
+
+class FetchStopped(Exception):
+    """The refresh stopped before the last page (a limit, an error): the files from before are kept."""
+
+
+def fetch(key: str = '', dirpath: Path | None = None, opener=None, log=print) -> dict:
+    """Refresh Everloot's drop rates (2026-12-14, the user: "I'll get a key first"): every page of /api/rollups/drops,
+    following each page's `next`, saved as drops_1.json, drops_2.json, ... in a new folder that replaces the old
+    files only once the last page is in, so a refresh that stops halfway (a 429 from the rate limit, a network error)
+    keeps what was there. With the user's own key (Settings, everloot_key; sent as "Authorization: Bearer", never
+    logged): 5,000 rows a page, 2,000 requests an hour; without one 500 rows and 30 requests an hour per address.
+    Returns {'pages', 'rates', 'total', 'as_of'}. opener: urllib.request.urlopen, replaceable in tests."""
+    import shutil
+    import urllib.error
+    import urllib.request
+    opener = opener or urllib.request.urlopen
+    dirpath = dirpath or DIR
+    tmp = dirpath.parent / (dirpath.name + '.new')
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    url = f"{API}?limit={PAGE_WITH_KEY if key else PAGE_WITHOUT}&offset=0"
+    pages, rates, total, as_of = 0, 0, 0, ''
+    try:
+        while url:
+            if not url.startswith(API + '?'):
+                raise FetchStopped(f'page {pages + 1}: its next link leaves Everloot\'s drop rates ({url[:80]})')
+            req = urllib.request.Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'application/json',
+                                                       **({'Authorization': f'Bearer {key}'} if key else {})})
+            try:
+                with opener(req, timeout=60) as r:
+                    body = r.read()
+            except urllib.error.HTTPError as e:
+                wait = e.headers.get('Retry-After') if e.headers else None
+                raise FetchStopped(f'page {pages + 1}: Everloot answered {e.code}'
+                                   + (f', try again in {wait} s' if wait else '')
+                                   + (' (the rate limit: a key raises it)' if e.code == 429 and not key else '')) from None
+            except OSError as e:
+                raise FetchStopped(f'page {pages + 1}: {e}') from None
+            try:
+                d = json.loads(body.decode('utf-8'))
+            except ValueError:
+                raise FetchStopped(f'page {pages + 1}: not JSON') from None
+            if not isinstance(d, dict) or not isinstance(d.get('rates'), list):
+                raise FetchStopped(f'page {pages + 1}: no rates in the answer')
+            pages += 1
+            (tmp / f'drops_{pages}.json').write_bytes(body)
+            rates += len(d['rates'])
+            total = max(total, _int(d.get('total')) or 0)
+            as_of = max(as_of, str(d.get('dataAsOf') or ''))
+            log(f'Everloot: page {pages}, {rates:,} of {total:,} rates')
+            url = d.get('next') if d['rates'] else None
+            if pages > 1000:
+                raise FetchStopped('more than 1,000 pages: stopped')
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    dirpath.mkdir(parents=True, exist_ok=True)
+    for f in files(dirpath):                     # every page is in: the new set replaces the old one
+        f.unlink()
+    for f in sorted(tmp.glob('drops_*.json')):
+        f.replace(dirpath / f.name)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return {'pages': pages, 'rates': rates, 'total': total, 'as_of': as_of[:10]}
 
 
 def _int(v) -> int | None:
@@ -171,3 +240,29 @@ def describe(p: dict, name) -> str:
             f"loots ({p['wowhead']['tab']}), Everloot {p['everloot_rate']:.1%} of {p['everloot']['looted']:,} loot "
             f"windows ({p['everloot']['reporters']} players)"
             + (f": {p['z']} standard errors apart" if p['verdict'] == 'gap' else ''))
+
+
+def main(argv=None) -> None:
+    """python -m wfm.everloot --update: refresh Everloot's drop rates with the key in Settings (or without one)."""
+    import argparse
+    ap = argparse.ArgumentParser(description="Refresh Everloot's WoW: Forever drop rates into data/everloot/.")
+    ap.add_argument('--update', action='store_true', help='download every page of /api/rollups/drops again')
+    a = ap.parse_args(argv)
+    if not a.update:
+        ap.print_help()
+        return
+    from .settings import Settings
+    key = str(Settings().snapshot().get('everloot_key') or '').strip()
+    print('With your Everloot key from Settings.' if key else
+          'No Everloot key in Settings: 500 rows a page and 30 requests an hour, so a big refresh can stop halfway.')
+    try:
+        r = fetch(key)
+    except FetchStopped as e:
+        print(f'Stopped: {e}. The files from before are kept.')
+        raise SystemExit(1)
+    print(f"Saved {r['pages']} page(s), {r['rates']:,} rates (Everloot counts {r['total']:,}), data as of {r['as_of']}, "
+          f"in {DIR}. {CREDIT}")
+
+
+if __name__ == '__main__':
+    main()

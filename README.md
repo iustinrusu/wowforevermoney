@@ -22,7 +22,8 @@ Everything runs on your PC. The page is only reachable from your own computer, a
    - The app copies its addon, **ForeverMoneyBridge**, into your AddOns folder every time it starts.
    - At the character screen, click **AddOns**, tick **ForeverMoneyBridge**, then log in and type `/reload` once.
    - Back in the app, the **Settings** tab should now show your character with level, gold and professions.
-4. **Optional: Classic fishing tables.** These fill in zones that have no Forever data yet, and are always shown as unconfirmed. To get them, run `python -m wfm.classicdb --update` once (downloads about 13 MB from github.com/cmangos/classic-db). They're already set up on this PC.
+4. **Optional: Everloot's drop rates, fresh.** Everloot (everloot.app) collects WoW: Forever drop rates from players' uploads (open data, CC BY-SA 4.0); the app checks Wowhead's numbers against them and fills gaps with them. Make a free key on everloot.app (sign in, then API keys), paste it into Settings, "Everloot key" (kept on this PC only), then run `python -m wfm.everloot --update`. Without a key it works too, but Everloot allows only 30 requests an hour, so a big refresh can stop halfway (the old files are kept).
+5. **Optional: Classic fishing tables.** These fill in zones that have no Forever data yet, and are always shown as unconfirmed. To get them, run `python -m wfm.classicdb --update` once (downloads about 13 MB from github.com/cmangos/classic-db). They're already set up on this PC.
 
 ## Everyday use
 
