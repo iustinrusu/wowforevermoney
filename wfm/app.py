@@ -348,8 +348,11 @@ class App:
         prof = qs.get('profession', [''])[0]
         doable = qs.get('doable', [''])[0] == '1'
         hide_flags = set(filter(None, qs.get('hide', [''])[0].split(',')))
+        key = qs.get('key', [''])[0]                       # one row by its key (a farm area's mobs and chests)
         out = []
         for o in r['opportunities']:
+            if key and o.key != key:
+                continue
             if kinds and o.kind not in kinds:
                 continue
             if prof and o.profession != prof:

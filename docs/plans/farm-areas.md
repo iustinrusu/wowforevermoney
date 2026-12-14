@@ -43,6 +43,29 @@ Horrors and Plague Monstrosities together in Eastern Plaguelands, with Thorium L
 
 ## Progress
 
+- 2026-12-14: first version built (the user: "C5"). `wfm/farmareas.py` (the pure part: `allocate`, `evaluate`, `find`),
+  `Engine.farm_areas`, kind `farm_area`, Gathering "Farm areas" and its details drawer, `/api/opps?key=` (an area's
+  mobs and chests open their own rows). As planned: circles of 8 map units, at most 3 a zone that don't overlap, at
+  least 4 mob spawn points; every spawn point in a 1.5-unit square tried as a centre, the best moved to the middle of its
+  points. Kills shared by spawn points, each mob at its own pace before its row's spawn cap (`kill_pace`), capped by
+  points x 60 / respawn, the time a capped mob leaves going to the others; when all are capped, the rest of the hour
+  is waiting (flag "waiting for respawns"). Ranked by the steady part, like mob rows.
+  Decided while building (Claude's calls, to look at with the user):
+  - Kills are shared only between mobs with a Mob farming row. Hostile mobs without one are named in the details
+    and the row is flagged "other mobs in the way" when they have half as many spawn points as the counted mobs or
+    more (79 of 120 areas on 14 Dec): sharing kills with them at 0 would undercount where you can pick your targets.
+  - Nodes are counted as distinct spots per kind: QuestieDB puts several ores at the same spots (Gold, Mithril,
+    Truesilver and Thorium at the same 9 in Blasted Lands).
+  - Chests and nodes from QuestieDB's Forever spawns (as the chest rows; GatherLite's positions are not kept in memory).
+  - Not in Top picks, the plan or what your time is worth yet (a view only), since every area rests on WoW Classic
+    respawn times more than a single mob row does.
+  On real data (14 Dec): 120 areas in 41 zones, about 1 s of a recalculation. Best steady gold an hour: Silithus
+  around 17, 26 (Dust Stormers) 42g 38s, Silithus around 36, 18 35g 77s, Blasted Lands around 56, 18 (Scorpok
+  Stingers, Black Slayers) 28g 21s. Eastern Plaguelands around 45, 40, the prototype's spot, 15g 42s (the prototype:
+  15g 50s). The single Black Slayer row says 56g 70s an hour, 90 kills of one mob spread over 28 points across the
+  zone; the best area with Black Slayers in it (4 of their points, among 16 Scorpok Stingers) makes 28g 21s.
+  Left for later, if wanted: areas in Top picks and the plan; reading the other mobs of the best areas (a reading queue
+  input); GatherLite's chest positions (more points than QuestieDB).
 - 2026-12-11: data checked, prototype on Eastern Plaguelands, this plan; the user's answers above; mob rows capped.
   To build later: the areas themselves (circles of about 8 map units around dense points, the best non-overlapping per
   zone, kills spread by spawn points and capped by respawn, chest and node spots beside, GatherLite for chest

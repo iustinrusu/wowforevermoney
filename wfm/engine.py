@@ -10,7 +10,8 @@ import re
 import time
 from dataclasses import asdict, dataclass, field
 
-from . import anomalies, classicspawns, fishing, gamedata, nodes, plan, pricing, skinning, valuation, wowhead_items
+from . import anomalies, classicspawns, farmareas, fishing, gamedata, nodes, plan, pricing, skinning, valuation
+from . import wowhead_items
 from . import deposits as deposits_mod
 from . import everloot as everloot_mod
 from . import profile as profile_mod
@@ -73,7 +74,8 @@ ROI_KINDS = ('craft', 'vendor_flip', 'ah_to_vendor', 'realm_dip')
 
 
 # Ranking (Engine.rank). Score = expected profit x how sure we are x risk x can-do-now x problems x preference.
-HOURLY_KINDS = ('fishing_spot', 'fishing_zone', 'farm_zone', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot', 'object_spot')
+HOURLY_KINDS = ('fishing_spot', 'fishing_zone', 'farm_zone', 'skin_spot', 'herb_spot', 'mine_spot', 'mob_spot', 'object_spot',
+                'farm_area')
 ELITE = {1, 2, 3}          # Wowhead classification (Questie rank): elite, rare elite, boss; 4 = rare
 # Steady and rare drops (the user, 2026-11-28: "I want consistent farms, not extremely low drops", then "Essence of
 # Water is a farm I like, the drop is not very steady, but still high compared to rare epic items ... this is the way we
@@ -128,6 +130,7 @@ OBJECTS_PER_HOUR = 30
 CHEST_NAME = re.compile(r'\b(Chest|Footlocker|Strongbox|Lockbox|Booty|Coffer|Cache|Treasure|Crate|Tribute)\b')
 # fishing pools that a page lists as "Contained in" (Strange Debris, Durotar): the Fishing tab, not an object row
 POOL_NAME = re.compile(r'\b(School|Swarm|Debris|Wreckage|Oil Spill|Elemental Water)$')
+OTHERS_SHARE = 0.5         # a farm area where hostile mobs with no drop data have half as many spawn points or more is flagged
 
 
 def cooldown_per_day(recipe) -> float | None:
@@ -1645,6 +1648,7 @@ class Engine:
             # a mob above your reach: the pace once you can farm it (at the level its "needs level" note asks for)
             pace, pace_note = self.kill_pace(per_hour, max(level, (hi or 0) - skinning.LEVEL_REACH), hi,
                                              facts.get('health'), level)
+            alone = pace                          # its own pace, before the spawn cap: farm areas share time by it
             # no more kills an hour than its spawn points in the zone allow (the user, 2026-12-11: "Yes, cap them")
             spawn = self.spawn_cap(npc, next((z for z in m['zones'] if z and z > 0), None) or qn.get('zoneID'))
             capped = bool(spawn and spawn['cap'] < pace)
@@ -1741,7 +1745,7 @@ class Engine:
                         'kill_cap': round(spawn['cap'], 1) if spawn else None,
                         'pickpocket': picked[:10], 'pickpocket_value': int(pick_value), 'pickpocket_counted': rogue,
                         'pickpocketed': pick['looted'] if pick else 0, 'pickpocket_own_page': bool(pick and pick['complete']),
-                        'skin_needed': skin_need, 'kills_per_hour': round(pace, 1),
+                        'skin_needed': skin_need, 'kills_per_hour': round(pace, 1), 'kill_pace': round(alone, 2),
                         'pace_source': pace_note, 'read': m['read'],
                         'source': 'Wowhead Forever "Dropped by" counts' + (' and "Skinned from" counts' if sk else '')
                                   + (' and "Pick pocketed from" counts' if picked and rogue else '')}))
@@ -1761,12 +1765,171 @@ class Engine:
         points = count(spawns.get(zone)) if zone in spawns else max((count(v) for v in spawns.values()), default=0)
         if not points:
             return None
-        minutes, source = respawn.get(str(npc)), 'WoW Classic'
-        if not minutes:
-            minutes, source = classicspawns.typical(respawn), 'the typical WoW Classic respawn: this mob is new in Forever'
+        minutes, source = self.respawn_of(npc)
         if not minutes:
             return None
         return {'points': points, 'respawn': minutes, 'cap': points * 60 / minutes, 'source': source}
+
+    def respawn_of(self, npc: int) -> tuple[float | None, str]:
+        """A mob's respawn minutes and where they come from: WoW Classic's database (classicspawns.py, a labelled
+        guide: no Forever source has them), else the typical WoW Classic respawn for a mob new in Forever."""
+        respawn = getattr(self.w, 'classic_respawn', None) or {}
+        minutes = respawn.get(str(npc))
+        if minutes:
+            return minutes, 'WoW Classic'
+        typical = classicspawns.typical(respawn) if respawn else None
+        return (typical, 'the typical WoW Classic respawn: this mob is new in Forever') if typical else (None, '')
+
+    def farm_areas(self, rows: list[Opportunity]) -> list[Opportunity]:
+        """Farm areas (to-do C5, farmareas.py): the densest spots of each open-world zone where mobs with a Mob
+        farming row spawn together, kills spread over them by spawn points and capped by respawn, with the chests
+        (rows of their own) and herb and ore nodes in the circle listed beside, never counted. Hostile mobs there with
+        no drop data are named too (not counted). Not in Top picks, the plan or what your time is worth (first
+        version, 2026-12-14)."""
+        q, gd = self.q, self.gd
+        if not q or not gd:
+            return []
+        parents = getattr(q, 'parent_zones', None) or {}
+        zone_of = lambda z: z if z in gd.zones else parents.get(z, z)
+        world = lambda z: z > 0 and z in gd.zones and not gamedata.is_instance(gd, z)
+
+        def points(spawns) -> dict[int, list[tuple[float, float]]]:
+            out: dict[int, list] = {}
+            for z, pts in (spawns.items() if isinstance(spawns, dict) else []):
+                z = zone_of(int(z))
+                if world(z):
+                    out.setdefault(z, []).extend((p[0], p[1]) for p in pts or []
+                                                 if p and p[0] is not None and p[0] > 0 and p[1] is not None)
+            return out
+
+        mob_rows = [o for o in rows if o.kind == 'mob_spot' and o.gph and not ({'elite', 'dungeon'} & set(o.flags))]
+        by_zone: dict[int, list[dict]] = {}
+        counted = set()
+        for o in mob_rows:
+            npc, d = o.detail['npc'], o.detail
+            counted.add(npc)
+            minutes, source = self.respawn_of(npc)
+            for z, pts in points((q.npcs.get(npc) or {}).get('spawns')).items():
+                if pts:
+                    by_zone.setdefault(z, []).append({
+                        'row': o, 'npc': npc, 'name': (q.npcs.get(npc) or {}).get('name') or f'mob {npc}', 'points': pts,
+                        'pace': d.get('kill_pace') or d.get('kills_per_hour') or 60, 'respawn': minutes,
+                        'respawn_source': source, 'value': o.profit_unit,
+                        'steady': d.get('steady_value', o.profit_unit)})
+        if not by_zone:
+            return []
+        # beside an area: chests with a row of their own, herb and ore nodes, and hostile mobs with no drop data yet
+        chests: dict[int, list] = {}
+        for o in rows:
+            if o.kind == 'object_spot' and o.detail.get('object'):
+                for z, pts in points((q.objects.get(o.detail['object']) or {}).get('spawns')).items():
+                    chests.setdefault(z, []).append((o, pts))
+        gl_types = (getattr(self.w, 'gatherlite', None) or {}).get('types') or {}
+        herb_names = {it.name for it in gd.items.values() if it.class_id == 7 and it.subclass_id == 9}
+        node_pts: dict[int, list] = {}
+        for oid, ob in (q.objects or {}).items():
+            name = ob.get('name') or ''
+            kind = gl_types.get(oid)
+            kind = kind if kind in ('herb', 'ore') else ('ore' if ORE_NODE.search(name) else
+                                                          'herb' if nodes.node_kind(name, herb_names) else None)
+            if kind:
+                for z, pts in points(ob.get('spawns')).items():
+                    if z in by_zone:
+                        node_pts.setdefault(z, []).append((name, kind, pts))
+        others: dict[int, list] = {}
+        for npc, n in (q.npcs or {}).items():
+            if npc in counted or n.get('friendlyToFaction'):
+                continue
+            for z, pts in points(n.get('spawns')).items():
+                if z in by_zone:
+                    others.setdefault(z, []).append((npc, n, pts))
+        level = int(self.s.get('level', 1) or 1)
+        target = float(self.s.get('farm_target_gold') or FARM_TARGET_GOLD) * COPPER_PER_GOLD
+        per_hour = float(self.s.get('kills_per_hour', 60) or 60)
+        out = []
+        for z, mobs in by_zone.items():
+            zname = gd.zones.get(z, f'zone {z}')
+            for a in farmareas.find(mobs):
+                cx, cy = a['centre']
+                inside = lambda pts: farmareas.count_inside(pts, (cx, cy))
+                here = sorted(a['per'].items(), key=lambda kv: -kv[1]['kills'] * mobs[kv[0]]['value'])
+                mob_list = []
+                for i, p in here:
+                    m, o = mobs[i], mobs[i]['row']
+                    mob_list.append({
+                        'npc': m['npc'], 'name': m['name'], 'key': o.key, 'levels': o.detail.get('levels'),
+                        'doable': o.doable, 'needs': o.needs, 'points': p['points'],
+                        'respawn_min': m['respawn'], 'respawn_source': m['respawn_source'],
+                        'kills': round(p['kills'], 1), 'cap': round(p['cap'], 1) if p['cap'] is not None else None,
+                        'capped': p['capped'], 'pace': round(m['pace'], 1), 'value': int(m['value']),
+                        'steady': int(m['steady']), 'gph': int(p['kills'] * m['value']),
+                        'drops_partial': 'drops_partial' in o.flags})
+                lo_level = min((int(str(x['levels']).split('-')[0]) for x in mob_list
+                                if str(x['levels']).split('-')[0].isdigit()), default=0)
+                chest_list = sorted(({'object': o.detail['object'], 'name': o.detail.get('name') or o.title,
+                                      'key': o.key, 'points': inside(pts), 'value': int(o.profit_unit)}
+                                     for o, pts in chests.get(z, []) if inside(pts)), key=lambda c: -c['value'])
+                # nodes by kind: the distinct spots in the circle (several ores share the same spots, as QuestieDB
+                # lists them: Gold, Mithril and Truesilver at the same 9), and each herb or ore that can appear there
+                spots: dict[str, set] = {}
+                names_at: dict[str, dict[str, int]] = {}
+                r2 = farmareas.RADIUS ** 2
+                for name, kind, pts in node_pts.get(z, []):
+                    near = {(round(x, 1), round(y, 1)) for x, y in pts if (x - cx) ** 2 + (y - cy) ** 2 <= r2}
+                    if near:
+                        spots.setdefault(kind, set()).update(near)
+                        these = names_at.setdefault(kind, {})
+                        these[name] = these.get(name, 0) + len(near)
+                node_list = [{'kind': k, 'spots': len(spots[k]),
+                              'names': [{'name': n, 'points': c} for n, c in
+                                        sorted(names_at[k].items(), key=lambda kv: -kv[1])][:6]}
+                             for k in sorted(spots, key=lambda k: -len(spots[k]))]
+                other_list = []
+                for npc, n, pts in others.get(z, []):
+                    k = inside(pts)
+                    hi = n.get('maxLevel') or 0
+                    if k and hi >= lo_level - 5:           # not the critters
+                        other_list.append({'npc': npc, 'name': n.get('name') or f'mob {npc}', 'points': k,
+                                           'levels': f"{n.get('minLevel') or '?'}-{hi or '?'}"})
+                other_list.sort(key=lambda x: -x['points'])
+                doable = all(x['doable'] for x in mob_list)
+                gph, steady = int(a['gph']), int(a['steady'])
+                flags = ['wowhead_forever', 'kills_from_settings', 'classic_respawn']
+                for f in ('drops_partial', 'small_sample', 'everloot', 'pickpocket'):
+                    if any(f in mobs[i]['row'].flags for i in a['per']):
+                        flags.append(f)
+                if a['busy'] < 0.95:
+                    flags.append('respawn_wait')           # every mob capped: part of the hour is waiting
+                spawn_points = sum(x['points'] for x in mob_list)
+                others_points = sum(x['points'] for x in other_list)
+                if others_points >= OTHERS_SHARE * spawn_points:
+                    flags.append('others_here')            # mobs with no drop data may be in the way
+                if steady >= target:
+                    flags.append('meets_target')
+                rare: dict[int, dict] = {}                  # the rare drops behind it, for the steady column's hover
+                for i in a['per']:
+                    for r in mobs[i]['row'].detail.get('rare_items') or []:
+                        rare.setdefault(r['item_id'], r)
+                names = [x['name'] for x in mob_list]
+                title = (f'Farm {zname} around {cx:.0f}, {cy:.0f}: ' + ', '.join(names[:3])
+                         + (f' and {len(names) - 3} more' if len(names) > 3 else ''))
+                kills = a['kills']
+                out.append(Opportunity(
+                    kind='farm_area', key=f'area:{z}:{cx:.0f}:{cy:.0f}',
+                    item_id=mobs[here[0][0]]['row'].item_id, title=title,
+                    profit_unit=int(gph / kills) if kills else 0, cost_unit=0, units_day=0, daily=0, gph=gph,
+                    doable=doable, needs=next((x['needs'] for x in mob_list if not x['doable']), ''),
+                    profession=None, preferred=False, flags=flags,
+                    detail={'zone': zname, 'zone_id': z, 'centre': [round(cx, 1), round(cy, 1)],
+                            'radius': farmareas.RADIUS, 'mobs': mob_list, 'kills_per_hour': round(kills, 1),
+                            'busy': a['busy'], 'steady_gph': steady, 'rare_gph': gph - steady, 'target': int(target),
+                            'rare_items': list(rare.values())[:3],
+                            'spawn_points': spawn_points, 'others_points': others_points, 'chests': chest_list[:8],
+                            'nodes': node_list,
+                            'others': other_list[:6], 'kills_setting': per_hour, 'level': level,
+                            'source': 'QuestieDB spawn points (Forever), the Mob farming rows (Wowhead Forever counts), '
+                                      'respawn minutes from WoW Classic\'s database'}))
+        return out
 
     def kill_pace(self, per_hour: float, level: int, mob_level, health=None, yours: int | None = None) -> tuple[float, str]:
         """Kills an hour of one mob: the kills-per-hour setting is for a typical normal mob of your level; a mob with
@@ -2401,7 +2564,7 @@ class Engine:
         later=True ranks by what a pick earns once you have the gold and skill (the "unlock" sections).
         """
         conf = confidence(o.flags)
-        if o.kind == 'mob_spot' and o.gph is not None and o.detail.get('steady_gph') is not None:
+        if o.kind in ('mob_spot', 'farm_area') and o.gph is not None and o.detail.get('steady_gph') is not None:
             # the steady part: drops you get at least once an hour (RARE_PER_HOUR); a rare epic doesn't carry a farm
             base, basis = o.detail['steady_gph'], 'steady gold per hour (drops you get at least once an hour)'
         elif o.kind in HOURLY_KINDS:
@@ -2445,10 +2608,11 @@ class Engine:
         # your loot log per zone (no gold/hour); fishing logs feed the fishing spots below
         logged = [o for o in self.activity_zones(best_use) if o.kind != 'fishing_zone']
         # no snipe rows (AH -> vendor, cheap relists): one-off listings in hour-old data (the user, 2026-11-15)
+        mob_rows, object_rows = self.mob_spots(best_use), self.object_spots(best_use)
         all_opps = (self.crafts() + self.vendor_flips()
                     + self.gathering(best_use) + logged + self.fishing_spots(best_use)
-                    + self.skinning_spots(best_use) + self.node_spots(best_use) + self.mob_spots(best_use)
-                    + self.object_spots(best_use))
+                    + self.skinning_spots(best_use) + self.node_spots(best_use) + mob_rows + object_rows
+                    + self.farm_areas(mob_rows + object_rows))
         min_spd = float(self.s.get('min_sold_per_day', 0.5))
         self.profit_views(all_opps)
         for o in all_opps:
@@ -2686,8 +2850,10 @@ class Engine:
 
     @staticmethod
     def _hourly_ok(o: Opportunity) -> bool:
-        """A farming row good enough for Top picks: a gold/hour backed by Forever data, something you can do now."""
-        return bool(o.gph and o.doable and not ({'classic_unconfirmed', 'classic_yields'} & set(o.flags))
+        """A farming row good enough for Top picks: a gold/hour backed by Forever data, something you can do now. Not
+        farm areas yet (their first version, 2026-12-14: a Gathering view only)."""
+        return bool(o.gph and o.doable and o.kind != 'farm_area'
+                    and not ({'classic_unconfirmed', 'classic_yields'} & set(o.flags))
                     and (o.kind != 'fishing_spot' or (o.detail.get('confirmed_by') and 'small_sample' not in o.flags))
                     and (o.kind != 'skin_spot' or 'small_sample' not in o.flags)
                     and (o.kind != 'mob_spot' or not ({'small_sample', 'elite', 'dungeon', 'everloot'} & set(o.flags)))

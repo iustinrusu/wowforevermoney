@@ -26,6 +26,14 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-14 Farm areas, first version (to-do C5; the user: "C5").** Built as `docs/plans/farm-areas.md` planned, with
+  these calls of Claude's (to look at with the user): kills are shared only between mobs with a Mob farming row, and
+  an area where hostile mobs without drop data have half as many spawn points or more is flagged "other mobs in the
+  way" (sharing kills with them at 0 would undercount where you can pick your targets); nodes count as distinct spots
+  per kind (QuestieDB puts several ores at the same spots); chests and nodes from QuestieDB's Forever spawns, never
+  counted (the user's answer of 2026-12-11); areas stay out of Top picks, the plan and what your time is worth for now,
+  since they rest on WoW Classic respawn times more than a single mob row does.
+
 - **2026-12-11 A mob row counts no more kills an hour than its spawn points allow (the user: "Yes, cap them"; farm
   areas: "Later", `docs/plans/farm-areas.md`).** From the user's idea of farming where mobs and chests are close
   together: a mob row assumed 60 kills an hour of one mob whatever its spawn points, and Eastern Plaguelands has 8
@@ -1600,6 +1608,23 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** (third part) Farm areas, to-do C5 (Decisions). New `wfm/farmareas.py` (`allocate`: kills shared by
+  spawn points, capped by points x 60 / respawn, the time a capped mob leaves to the others; `evaluate`; `find`:
+  circles of 8 map units, every spawn point of a 1.5-unit square tried as a centre, the best moved to the middle of its
+  points, at most 3 a zone that don't overlap, 4+ points). `Engine.farm_areas` (rows of kind `farm_area`: mobs with
+  their kills, caps and respawn, chests, nodes by kind, other hostile mobs; flags `classic_respawn`, `respawn_wait`,
+  `others_here`), `Engine.respawn_of`, mob rows keep their pace before the spawn cap (`kill_pace`), `rank` by the steady
+  part, `_hourly_ok` leaves areas out. `/api/opps?key=` for one row. Page: Gathering "Farm areas", its "How this is
+  worked out", the details drawer (where, /way text, kills, waiting, mobs, chests, herbs and ore, other mobs; a mob or
+  chest opens its own row). New `tools/preview.py`: a read-only copy of the app on port 8797 (launch config
+  `wfm-preview`), so a change can be checked while the real app runs.
+  - On real data: 120 areas in 41 zones, about 1 s of a recalculation; best steady gold an hour Silithus around 17, 26
+    (Dust Stormers) 42g 38s; Eastern Plaguelands around 45, 40 15g 42s (the prototype of 2026-12-11: 15g 50s); 79
+    flagged "other mobs in the way", 8 "waiting for respawns".
+  - Tests: 11 new (`tests/test_farm_areas.py`, numbers worked out by hand); 688 pass. Checked in the preview: the view,
+    the drawer of Eastern Plaguelands around 45, 40 and of Azshara around 77, 42 (chests), a mob and a chest opening
+    their own rows, no console errors.
 
 - **2026-12-14** (second part) To-do H1, farm meter loot in combat (the user: "Start H1"). ForeverMoneyBridge 1.6.13:
   - `Meter.lua` `price`: only real answers are kept for the session (the app's value, TSM's price, or the vendor price
