@@ -54,6 +54,19 @@ Horrors and Plague Monstrosities together in Eastern Plaguelands, with Thorium L
   that share of its respawns, on its row and in every area. Example: Black Slayer's 336-an-hour limit at 25% is 84,
   under the 90 pace. Wowhead's kills per point shown in a mob's details as a hint, not counted. The alternative,
   marking mobs automatically from that number, would often be wrong. Waiting for the user's choice.
+  **The user chose "Guess from Wowhead" (2026-12-14), built the same day.** A level band was needed: among level 40+
+  mobs with 3+ points Black Slayer is at the 79th percentile (median 3.8 a point a day), and against mobs within 10
+  levels it is 2.3 times typical. Within 3 levels it was only 1.4 times (questers at 45-51 kill a lot): too narrow.
+  Per day, not per loot: each page's count runs since Forever opened (about 6 Nov 2026), so a page read in November
+  counts fewer than one read in December. The rule (`Engine.busy_share`): up to 1.25 x the median of mobs within 10
+  levels (3+ spawn points, 20+ mobs) counts as typical, all spawns yours; above it 1.25 x typical / its own, at least
+  10%. Applied: a mob row's kills an hour x share (looking for the rest kills nothing); in an area, points x share for
+  both the sharing and the respawn limit (the mobs beside it fill the time). Flag "busy farm" under 80%. Setting
+  `busy_farms` (on). On real data: 338 of 1,507 mob rows flagged, 580 with no guess (no counts read, or too few mobs
+  at their levels); Black Slayer 56g 70s -> 30g 58s an hour (54%), Toxic Horror 36g 30s -> 15g 62s (43%); the quiet
+  Eastern Plaguelands and Silithus farms unchanged; the plan's farming hour moves to Dust Stormers in Silithus (43g
+  73s, about 19 times quieter in loots a day). Areas: Blasted Lands around 56, 18 28g 21s -> 26g 51s (Black Slayers 15
+  -> 9 kills an hour). Without the 1.25 slack, 479 rows were flagged and Black Slayer came to 24g 46s.
 - 2026-12-14: first version built (the user: "C5"). `wfm/farmareas.py` (the pure part: `allocate`, `evaluate`, `find`),
   `Engine.farm_areas`, kind `farm_area`, Gathering "Farm areas" and its details drawer, `/api/opps?key=` (an area's
   mobs and chests open their own rows). As planned: circles of 8 map units, at most 3 a zone that don't overlap, at

@@ -26,6 +26,16 @@ AH snipes, farming, fishing. It monitors continuously, updates itself when TSM s
 
 ## Decisions (dated, with the reason)
 
+- **2026-12-14 Busy farms: a guess from Wowhead Forever's counts** (the user: "some areas are contested, like areas
+  with black slayers, everyone goes for them, so I might not get every one that spawns"; offered marking mobs by hand
+  or guessing, the user: "Guess from Wowhead"). How busy = Wowhead Forever's loots per open-world spawn point a day
+  since Forever opened (about 6 Nov 2026), from the newest page that counts the mob. Up to 1.25 times the median of mobs
+  within 10 levels counts as typical; above it you get 1.25 x typical / its own, at least 10%. A mob row's kills an
+  hour go down by that share; in a farm area the mob counts as fewer spawn points. Flag "busy farm" under 80%; setting
+  "Busy farms" turns it off. Why a band of 10 levels: within 3 levels Black Slayer was only 1.4 times typical (questers
+  at those levels kill a lot); against everything it was at the median. Why the 1.25 slack: the counts aren't more
+  precise (a launch date a day off moves an early page's rate by 14%), and without it half of all rows were flagged.
+
 - **2026-12-14 Farm areas, first version (to-do C5; the user: "C5").** Built as `docs/plans/farm-areas.md` planned, with
   these calls of Claude's (to look at with the user): kills are shared only between mobs with a Mob farming row, and
   an area where hostile mobs without drop data have half as many spawn points or more is flagged "other mobs in the
@@ -1608,6 +1618,16 @@ moved into `forever-data-next.md`.
 - Done 2026-11-15: the user's character name is gone from GitHub's history (rewritten; see Decisions).
 
 ## Change log
+
+- **2026-12-14** (fourth part) Busy farms (Decisions). `wowhead_items.mob_traffic` (each mob's newest loot count and its
+  read date: its own page's Drops tab or an item page's "Dropped by" row); `Engine.traffic`, `Engine.busy_share`
+  (constants FOREVER_OPENED, BUSY_BAND, BUSY_MIN_MOBS, BUSY_FLOOR, BUSY_SLACK, BUSY_FLAG); `mob_spots` multiplies the
+  pace by the share (detail `share`, `busy`; `kill_pace` stays the pace before cap and share); `farmareas.evaluate`
+  counts a mob's points x share; setting `busy_farms`. Page: flag "busy farm", a mob's "Other players" line, the area's
+  "Yours" column, the Settings checkbox, the Mob farming and Farm areas "How this is worked out". README and
+  `docs/plans/farm-areas.md` (numbers on real data). Tests: 6 new (`BusyFarmTests`); 694 pass. Checked in the preview:
+  Black Slayer's row and details (30g 58s, 54%), the Blasted Lands area's "Yours" column, the Settings checkbox, no
+  errors from the page.
 
 - **2026-12-14** (third part) Farm areas, to-do C5 (Decisions). New `wfm/farmareas.py` (`allocate`: kills shared by
   spawn points, capped by points x 60 / respawn, the time a capped mob leaves to the others; `evaluate`; `find`:

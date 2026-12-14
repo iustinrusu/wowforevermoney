@@ -53,10 +53,13 @@ def allocate(mobs: list[dict]) -> tuple[list[float], float]:
 
 def evaluate(mobs: list[dict], counts: dict[int, int]) -> dict:
     """An area's hour: counts = mob index -> its spawn points in the circle. mobs[i]: 'pace', 'respawn' (minutes,
-    None: unknown, no cap), 'value' and 'steady' (copper a kill: all drops, and the steady ones)."""
+    None: unknown, no cap), 'value' and 'steady' (copper a kill: all drops, and the steady ones), 'share' (of its spawns
+    you get where others farm it too, Engine.busy_share; 1 when absent). A busy mob counts as fewer spawn points
+    (points x share), both in how kills are shared and in its respawn limit: the mobs beside it fill the time."""
     idx = sorted(counts)
-    parts = [{'points': counts[i], 'pace': mobs[i]['pace'],
-              'cap': counts[i] * 60 / mobs[i]['respawn'] if mobs[i].get('respawn') else None} for i in idx]
+    eff = {i: counts[i] * mobs[i].get('share', 1.0) for i in idx}
+    parts = [{'points': eff[i], 'pace': mobs[i]['pace'],
+              'cap': eff[i] * 60 / mobs[i]['respawn'] if mobs[i].get('respawn') else None} for i in idx]
     kills, busy = allocate(parts)
     per = {i: {'points': counts[i], 'kills': k, 'cap': p['cap'], 'capped': p['cap'] is not None and k >= p['cap'] - 1e-9}
            for i, k, p in zip(idx, kills, parts)}

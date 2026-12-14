@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import math
 import re
+import statistics
 import time
+from datetime import date
 from dataclasses import asdict, dataclass, field
 
 from . import anomalies, classicspawns, farmareas, fishing, gamedata, nodes, plan, pricing, skinning, valuation
@@ -84,6 +86,14 @@ ELITE = {1, 2, 3}          # Wowhead classification (Questie rank): elite, rare 
 # hour) is steady. Mob farming ranks by the steady part; rare drops are shown apart, never left out of gold an hour.
 RARE_PER_HOUR = 1.0
 FARM_TARGET_GOLD = 100     # the user's target for an hour of mob farming (Settings: farm_target_gold)
+# Busy farms (the user, 2026-12-14: "some areas are contested ... I might not get every one that spawns"; then "Guess
+# from Wowhead"): how busy a mob is = the loots Wowhead Forever counted per spawn point per day since Forever opened
+FOREVER_OPENED = date(2026, 11, 6)   # about a week before 2026-11-13 (docs/plans/skinning-mobs-investments.md)
+BUSY_BAND = 10             # compared with mobs within this many levels of it
+BUSY_MIN_MOBS = 20         # fewer mobs with counts at those levels: no comparison, no guess
+BUSY_FLOOR = 0.1           # the least share of a mob's spawns a busy farm leaves you
+BUSY_SLACK = 1.25          # up to this many times the typical traffic counts as typical (the counts aren't more precise)
+BUSY_FLAG = 0.8            # flagged "busy farm" when it leaves you less than this share
 # Kill speed (the user, 2026-11-20: "kill speed from mob health and level"): the typical health of a normal mob at each
 # level 1-63, the median of the WoW Classic database (cMaNGOS 1.12; smoothed at 58, 60 and 61, where special creatures
 # pull the median down). A WoW Classic rule, labelled: it matches Forever where its pages show health (Toxic Horror
@@ -1657,6 +1667,13 @@ class Engine:
                 pace_note += (f"; at most {spawn['cap']:.0f} an hour here: {spawn['points']} spawn points in the zone "
                               f"(QuestieDB, Forever) x 60 / {spawn['respawn']:g} minutes to respawn ({spawn['source']}), "
                               f"standing still")
+            # a busy farm: others get some of them first, and the time spent looking for the rest kills nothing
+            share, busy = self.busy_share(npc)
+            if share < 1:
+                pace *= share
+                pace_note += (f"; x {share:.2f} on a busy farm (a guess from Wowhead Forever's counts: "
+                              f"{busy['per_day']:.1f} loots a spawn point a day, {busy['per_day'] / busy['typical']:.1f} "
+                              f"times the typical {busy['typical']:.1f} of mobs within {BUSY_BAND} levels of it)")
             value_of = lambda i: self.loot_worth(i, best_use, per_kill.get(i) or skin_items.get(i, 0), pace)
             from_everloot = m.get('everloot_items') or set()
             # with the mob's own page read, a drop whose item page has more kills of this mob takes its rate from there
@@ -1709,6 +1726,8 @@ class Engine:
                 flags.append('skin_extra')
             if capped:
                 flags.append('spawn_capped')            # its few spawn points set the pace, not the setting
+            if share < BUSY_FLAG:
+                flags.append('busy_farm')               # others farm it too (a guess from Wowhead's counts)
             if picked and pick_value > 0:
                 flags.append('pickpocket' if rogue else 'pickpocket_extra')
             elif picked:
@@ -1746,6 +1765,7 @@ class Engine:
                         'pickpocket': picked[:10], 'pickpocket_value': int(pick_value), 'pickpocket_counted': rogue,
                         'pickpocketed': pick['looted'] if pick else 0, 'pickpocket_own_page': bool(pick and pick['complete']),
                         'skin_needed': skin_need, 'kills_per_hour': round(pace, 1), 'kill_pace': round(alone, 2),
+                        'share': round(share, 3), 'busy': busy,
                         'pace_source': pace_note, 'read': m['read'],
                         'source': 'Wowhead Forever "Dropped by" counts' + (' and "Skinned from" counts' if sk else '')
                                   + (' and "Pick pocketed from" counts' if picked and rogue else '')}))
@@ -1769,6 +1789,56 @@ class Engine:
         if not minutes:
             return None
         return {'points': points, 'respawn': minutes, 'cap': points * 60 / minutes, 'source': source}
+
+    def traffic(self) -> dict[int, dict]:
+        """npc -> how busy it is: {'loots', 'read', 'days' (since Forever opened), 'points' (its open-world spawn
+        points, QuestieDB), 'per_day' (loots a spawn point a day), 'level'}, for every mob Wowhead Forever's pages
+        read so far count. Wowhead counts only the players who share their data with it, so the numbers compare mobs
+        with each other; they are not how many players kill it."""
+        if '_traffic' in self.__dict__:
+            return self._traffic
+        out: dict[int, dict] = {}
+        q, gd = self.q, self.gd
+        for npc, t in wowhead_items.mob_traffic(getattr(self.w, 'forever_pages', None) or {}).items():
+            qn = (q.npcs.get(npc) if q else None) or {}
+            spawns = qn.get('spawns') if isinstance(qn.get('spawns'), dict) else {}
+            points = sum(1 for z, pts in spawns.items() if int(z) > 0 and not gamedata.is_instance(gd, int(z))
+                         for p in pts or [] if p and p[0] is not None and p[0] > 0)
+            try:
+                days = (date.fromisoformat(t['read']) - FOREVER_OPENED).days
+            except ValueError:
+                continue
+            if points and days > 0:
+                out[npc] = {**t, 'days': days, 'points': points, 'per_day': t['loots'] / points / days,
+                            'level': qn.get('maxLevel') or qn.get('minLevel')}
+        self._traffic = out
+        return out
+
+    def busy_share(self, npc: int) -> tuple[float, dict | None]:
+        """The share of a mob's spawns you get where others farm it too (the user's choice of 2026-12-14: "Guess from
+        Wowhead"): 1 while its loots a spawn point a day are at most BUSY_SLACK times what is typical for mobs within
+        BUSY_BAND levels of it (the median, mobs with 3+ spawn points; the counts aren't more precise than that: a
+        launch date a day off moves an early page's rate by 14%); above that, BUSY_SLACK x typical / its own (2.5 times
+        the typical traffic leaves you half), at least BUSY_FLOOR. Black Slayer, 11.5 a point a day in Blasted Lands
+        against a typical 5.0: 54%. A guess: Wowhead counts only some players. Setting busy_farms off: always 1."""
+        if not self.s.get('busy_farms', True):
+            return 1.0, None
+        tr = self.traffic()
+        me = tr.get(npc)
+        if not me or not me['level']:
+            return 1.0, None
+        bands = self.__dict__.setdefault('_busy_bands', {})
+        lv = int(me['level'])
+        if lv not in bands:
+            vals = [x['per_day'] for x in tr.values() if x['level'] and abs(int(x['level']) - lv) <= BUSY_BAND
+                    and x['points'] >= 3]
+            bands[lv] = (statistics.median(vals), len(vals)) if len(vals) >= BUSY_MIN_MOBS else (None, len(vals))
+        typical, n = bands[lv]
+        if not typical:
+            return 1.0, None
+        share = min(1.0, max(BUSY_FLOOR, BUSY_SLACK * typical / me['per_day']))
+        return share, {**me, 'typical': round(typical, 2), 'per_day': round(me['per_day'], 2), 'mobs': n,
+                       'share': round(share, 3)}
 
     def respawn_of(self, npc: int) -> tuple[float | None, str]:
         """A mob's respawn minutes and where they come from: WoW Classic's database (classicspawns.py, a labelled
@@ -1814,7 +1884,7 @@ class Engine:
                     by_zone.setdefault(z, []).append({
                         'row': o, 'npc': npc, 'name': (q.npcs.get(npc) or {}).get('name') or f'mob {npc}', 'points': pts,
                         'pace': d.get('kill_pace') or d.get('kills_per_hour') or 60, 'respawn': minutes,
-                        'respawn_source': source, 'value': o.profit_unit,
+                        'share': d.get('share', 1.0), 'respawn_source': source, 'value': o.profit_unit,
                         'steady': d.get('steady_value', o.profit_unit)})
         if not by_zone:
             return []
@@ -1862,6 +1932,7 @@ class Engine:
                         'respawn_min': m['respawn'], 'respawn_source': m['respawn_source'],
                         'kills': round(p['kills'], 1), 'cap': round(p['cap'], 1) if p['cap'] is not None else None,
                         'capped': p['capped'], 'pace': round(m['pace'], 1), 'value': int(m['value']),
+                        'share': m['share'],
                         'steady': int(m['steady']), 'gph': int(p['kills'] * m['value']),
                         'drops_partial': 'drops_partial' in o.flags})
                 lo_level = min((int(str(x['levels']).split('-')[0]) for x in mob_list
@@ -1900,6 +1971,8 @@ class Engine:
                         flags.append(f)
                 if a['busy'] < 0.95:
                     flags.append('respawn_wait')           # every mob capped: part of the hour is waiting
+                if any(x['share'] < BUSY_FLAG for x in mob_list):
+                    flags.append('busy_farm')              # others farm some of its mobs too (a guess)
                 spawn_points = sum(x['points'] for x in mob_list)
                 others_points = sum(x['points'] for x in other_list)
                 if others_points >= OTHERS_SHARE * spawn_points:

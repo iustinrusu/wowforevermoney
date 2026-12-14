@@ -390,6 +390,29 @@ def mob_drops(data: dict) -> dict[int, dict]:
     return _sources(data, ('dropped-by',), 'npc', 'npcs', ('drops',))
 
 
+def mob_traffic(data: dict) -> dict[int, dict]:
+    """npc id -> {'loots': times Wowhead Forever counted it looted, 'read': the day that count was read (YYYY-MM-DD)}.
+    Each page's count is a running total on the day the page was read, so the newest page is used (the biggest window;
+    the same day: the bigger count): the mob's own page (its Drops tab) or an item page's "Dropped by" row. How busy a
+    farm is comes from it (Engine.busy_share, the user's choice of 2026-12-14: "Guess from Wowhead")."""
+    out: dict[int, dict] = {}
+
+    def note(npc: int, loots: int, read: str):
+        old = out.get(npc)
+        if loots > 0 and read and (not old or (read[:10], loots) > (old['read'], old['loots'])):
+            out[npc] = {'loots': loots, 'read': read[:10]}
+    for page in ((data or {}).get('items') or {}).values():
+        tab = (page.get('tabs') or {}).get('dropped-by') or {}
+        if tab.get('kind') == 'npc':
+            for r in tab.get('rows') or []:
+                note(int(r['id']), int(r.get('outof') or 0), page.get('read', ''))
+    for nid, page in ((data or {}).get('npcs') or {}).items():
+        tab = (page.get('tabs') or {}).get('drops') or {}
+        if tab.get('kind') == 'item':
+            note(int(nid), max((int(r.get('outof') or 0) for r in tab.get('rows') or []), default=0), page.get('read', ''))
+    return out
+
+
 def pickpocket_loot(data: dict) -> dict[int, dict]:
     """npc id -> what one pickpocket gives in Forever, in mob_drops' shape: items' "Pick pocketed from" rows (only the
     items read: a junkbox's page lists 120 mobs) or the mob's own Pickpocketing tab (complete), each item's rate from

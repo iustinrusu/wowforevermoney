@@ -38,6 +38,9 @@ DEFAULTS = {
     'fishing_skill_bonus': None,    # None = from your bags, bank and gear; a number overrides (pole + gear + lure)
     'kills_per_hour': 60,           # mobs killed and skinned per hour (your own logged time is never used)
     'farm_target_gold': 100,        # the gold an hour mob farming aims for (the user, 2026-11-28): farms that reach it are marked
+    # Busy farms (the user, 2026-12-14: "Guess from Wowhead"): a mob far busier than typical for its level (Wowhead
+    # Forever's loots per spawn point a day) leaves you only a share of its spawns; False counts every spawn as yours.
+    'busy_farms': True,
     'herb_nodes_per_hour': 40,      # herb nodes gathered per hour (until the addon measures it)
     'ore_nodes_per_hour': 40,       # ore nodes mined per hour (until the addon measures it)
     'objects_per_hour': 30,         # traps, clams and other objects at fixed spots opened per hour (checklist B9)
